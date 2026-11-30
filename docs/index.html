@@ -71,6 +71,10 @@ main{padding:16px 20px 40px;min-width:0}
 .l-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;cursor:pointer;display:flex;flex-direction:column;gap:6px;transition:box-shadow .15s}
 .l-card:hover{box-shadow:var(--shadow)}
 .l-card.off{opacity:.55}
+.l-body{display:flex;gap:12px;align-items:flex-start}
+.l-body .l-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.l-thumb{flex:none;width:96px;height:72px;border-radius:8px;overflow:hidden;background:var(--soft);display:grid;place-items:center;color:#b8b2a7;font-size:22px}
+.l-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .l-top{display:flex;gap:10px;align-items:flex-start}
 .sc{flex:none;width:42px;height:42px;border-radius:10px;color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px}
 .sc.pct{font-size:13px}
@@ -409,6 +413,12 @@ function scoreBox(l) {
   if (l.asta) { const s = sconto(l); return `<div class="sc pct num" style="background:${lCol(l)}" title="Sconto della base d'asta sulla mediana di zona">${s == null ? "–" : (s >= 0 ? "−" : "+") + Math.abs(Math.round(s)) + "%"}</div>`; }
   return `<div class="sc num" style="background:${lCol(l)}">${l.s == null ? "–" : Math.round(l.s)}</div>`;
 }
+/* Miniatura nell'elenco: se manca o non si carica, resta un riquadro neutro con l'icona di una casa */
+function thumb(l) {
+  if (!l.img) return `<div class="l-thumb" aria-hidden="true">⌂</div>`;
+  return `<div class="l-thumb"><img src="${esc(l.img)}" alt="" loading="lazy" referrerpolicy="no-referrer"
+    onerror="const box=this.parentNode;this.remove();box.textContent='⌂'"></div>`;
+}
 function card(l) {
   const sz = sconto(l);
   return `<div class="l-card ${l.att ? "" : "off"}" data-uid="${esc(l.uid)}">
@@ -416,8 +426,10 @@ function card(l) {
       <div style="min-width:0"><div class="l-title">${esc(l.t || l.addr || "Annuncio")}</div>
       <div class="l-q">${esc(cap(l.q) || "quartiere n.d.")} · ${esc(l.src)}</div></div>
       <button class="star ${favs.has(l.uid) ? "on" : ""}" data-fav="${esc(l.uid)}" title="Preferito">★</button></div>
+    <div class="l-body">${thumb(l)}<div class="l-info">
     <div class="l-price">${l.asta ? `<span class="lab">Base d'asta</span>` : ""}<b class="num">${fmtE(l.p)}</b><span class="num">${fmtN(ppsqm(l))} €/m² · ${fmtN(l.mq)} m²${l.loc ? " · " + l.loc + " loc." : ""}</span></div>
     ${sz != null ? `<div class="note num" style="color:${sz >= 0 ? (l.asta ? "var(--auction)" : "var(--accent)") : "var(--muted)"}">${Math.abs(sz)}% ${sz >= 0 ? "sotto" : "sopra"} la mediana di zona</div>` : ""}
+    </div></div>
     <div class="l-badges">${badges(l)}</div></div>`;
 }
 const SORTS = {
