@@ -100,6 +100,12 @@ main{padding:16px 24px 40px;min-width:0;display:flex;flex-direction:column;gap:1
 .pin{display:inline-block;transform:translate(-50%,-50%);border-radius:99px;padding:5px 9px;font:700 12px/1.1 Inter,sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.2);color:#fff;cursor:pointer}
 .pin.t2{background:var(--accent)} .pin.t1{background:var(--mid)}
 .pin.t0{background:#fff;color:var(--ink);border:1px solid #bdb8ad;font-weight:600}
+/* pallini (mappa non ingrandita): bordo bianco spesso e ombra per staccarli dallo sfondo */
+.dot{display:block;transform:translate(-50%,-50%);border-radius:50%;border:2.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.12);cursor:pointer}
+.dot.t0{width:13px;height:13px;background:#5e5a52}
+.dot.t1{width:16px;height:16px;background:#965a0c}
+.dot.t2{width:19px;height:19px;background:#0e6b4a}
+.dot:hover{transform:translate(-50%,-50%) scale(1.25)}
 .pin:hover{transform:translate(-50%,-50%) scale(1.08)}
 .leaflet-div-icon.pinwrap{background:none;border:0}
 .metro-chip{display:inline-block;color:#fff;font-weight:700;font-size:10px;padding:1px 5px;border-radius:4px;margin-right:3px}
@@ -463,7 +469,7 @@ function renderSummary(list) {
 /* ── Mappa ── */
 let map, layer, metroLayer, programmatic = false;
 const ZOOM_PREZZI = 14;            // sotto: tutti pallini colorati · da qui (scala di quartiere): tutti prezzi
-const DOT_COLOR = ["#8d8879", "#965a0c", "#0e6b4a"];   // nella media · interessante · occasione
+const DOT_COLOR = ["#5e5a52", "#965a0c", "#0e6b4a"];   // nella media · interessante · occasione
 let lastList = [], lastZoomed = null;
 function initMap() {
   if (!window.L) return;
@@ -533,7 +539,7 @@ function renderMap(list, refit) {
     const lv = level(l);
     const m = zoomed
       ? L.marker([l.lat, l.lon], { zIndexOffset: lv * 500, icon: L.divIcon({ className: "pinwrap", iconSize: [0, 0], html: `<span class="pin t${lv}">${kPrice(l.p)}</span>` }) })
-      : L.circleMarker([l.lat, l.lon], { radius: 5 + lv, color: "#fff", weight: 1.5, fillColor: DOT_COLOR[lv], fillOpacity: .95 });
+      : L.marker([l.lat, l.lon], { zIndexOffset: lv * 500, icon: L.divIcon({ className: "pinwrap", iconSize: [0, 0], html: `<span class="dot t${lv}"></span>` }) });
     const extra = l.asta ? `base d'asta · ${sconto(l) == null ? "—" : Math.round(sconto(l)) + "% sotto la zona"}` : `punteggio ${l.s == null ? "—" : Math.round(l.s)}`;
     m.bindTooltip(`<b>${fmtE(l.p)}</b> · ${fmtN(l.mq)} m²<br>${esc(cap(l.q))} · ${extra}`, { direction: "top", offset: [0, -10] });
     m.on("click", () => openDetail(l.uid));
@@ -554,7 +560,7 @@ function renderFallbackMap(pts) {
     ${metroOn ? Object.entries(METRO && METRO.tracce || {}).map(([ln, segs]) => segs.map(seg => `<polyline points="${seg.map(p => X(p[1]).toFixed(1) + "," + Y(p[0]).toFixed(1)).join(" ")}" fill="none" stroke="${lineColor(ln)}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>`).join("")).join("") : ""}
     ${metroOn ? (METRO && METRO.stazioni || []).map(st => `<circle cx="${X(st.lon).toFixed(1)}" cy="${Y(st.lat).toFixed(1)}" r="${(st.l || []).length > 1 ? 3.5 : 2.5}" fill="#fff" stroke="${(st.l || []).length > 1 ? "#16181d" : lineColor((st.l || [])[0])}" stroke-width="1.5"><title>${esc((st.l || []).join(" ") + " · " + st.n)}</title></circle>`).join("") : ""}
     ${pts.map(l => { const lv = level(l), x = X(l.lon).toFixed(1), y = Y(l.lat).toFixed(1);
-      return `<circle data-l="1" data-uid="${esc(l.uid)}" cx="${x}" cy="${y}" r="${5 + lv}" fill="${DOT_COLOR[lv]}" stroke="#fff" stroke-width="1.5" style="cursor:pointer"><title>${esc(fmtE(l.p) + " · " + cap(l.q))}</title></circle>`; }).join("")}
+      return `<circle data-l="1" data-uid="${esc(l.uid)}" cx="${x}" cy="${y}" r="${6.5 + lv * 1.5}" fill="${DOT_COLOR[lv]}" stroke="#fff" stroke-width="2.5" style="cursor:pointer;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))"><title>${esc(fmtE(l.p) + " · " + cap(l.q))}</title></circle>`; }).join("")}
   </svg><div class="fallback-note">Mappa semplificata (la mappa stradale non è disponibile qui)</div>`;
   $("#map").querySelectorAll("[data-l]").forEach(c => c.onclick = () => openDetail(c.dataset.uid));
 }
