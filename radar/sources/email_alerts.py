@@ -15,9 +15,8 @@ import urllib.request
 from email.header import decode_header
 from html.parser import HTMLParser
 
-from ..common import log, parse_price, parse_rooms, parse_sqm
+from ..common import log, parse_rooms, parse_sqm
 
-# Riconosce l'URL di un singolo annuncio e ne estrae il codice
 LISTING_PATTERNS = [
     ("immobiliare", re.compile(r"immobiliare\.it/annunci/(\d+)")),
     ("idealista", re.compile(r"idealista\.(?:it|com)/(?:immobile|inmueble)/(\d+)")),
@@ -26,12 +25,11 @@ LISTING_PATTERNS = [
     ("trovacasa", re.compile(r"trovacasa\.it/[^\s\"']*?/(\d{6,})")),
     ("subito", re.compile(r"subito\.it/[^\s\"']*?-(\d{7,})\.htm")),
 ]
-# Link di tracciamento da risolvere seguendo il redirect
 TRACKING_PREFIXES = ("click.", "links.", "link.", "email.", "mail.", "t.", "r.", "e.", "go.", "clk.", "ct.")
 MAX_RESOLVE = 400
 
 
-def match_listing(url: str):
+def match_listing(url):
     for source, rx in LISTING_PATTERNS:
         m = rx.search(url)
         if m:
@@ -40,11 +38,9 @@ def match_listing(url: str):
 
 
 class _Tokenizer(HTMLParser):
-    """Trasforma l'HTML in una sequenza di ('link', href) e ('text', testo)."""
-
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.tokens: list[tuple[str, str]] = []
+        self.tokens = []
         self._skip = 0
 
     def handle_starttag(self, tag, attrs):
@@ -68,10 +64,10 @@ class _Tokenizer(HTMLParser):
             self.tokens.append(("text", re.sub(r"\s+", " ", data.strip())))
 
 
-_redirect_cache: dict[str, str] = {}
+_redirect_cache = {}
 
 
-def resolve_url(url: str) -> str:
+def resolve_url(url):
     if match_listing(url):
         return url
     host = url.split("/")[2] if "//" in url else ""
@@ -86,16 +82,16 @@ def resolve_url(url: str) -> str:
         req = urllib.request.Request(url, method="GET", headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=10) as resp:
             final = resp.geturl()
-    except Exception as exc:  # redirect verso un sito che blocca: l'URL è comunque nell'eccezione
+    except Exception as exc:
         final = getattr(exc, "url", None) or getattr(exc, "filename", None) or url
     _redirect_cache[url] = final
     return final
 
 
-def parse_alert_html(body: str, resolve: bool = True) -> list[dict]:
+def parse_alert_html(body, resolve=True):
     tok = _Tokenizer()
     tok.feed(body)
-    groups: list[dict] = []
+    groups = []
     current = None
     for kind, val in tok.tokens:
         if kind == "link":
@@ -104,8 +100,7 @@ def parse_alert_html(body: str, resolve: bool = True) -> list[dict]:
             if m:
                 if current and (current["source"], current["source_id"]) == m:
                     continue
-                current = {"source": m[0], "source_id": m[1],
-                           "url": target.split("?")[0], "texts": [], "img": None}
+                current = {"source": m[0], "source_id": m[1], "url": target.split("?")[0], "texts": [], "img": None}
                 groups.append(current)
                 continue
         if current is None:
@@ -114,37 +109,60 @@ def parse_alert_html(body: str, resolve: bool = True) -> list[dict]:
             current["texts"].append(val)
         elif kind == "img" and not current["img"]:
             current["img"] = val
-
-    merged: dict[tuple, dict] = {}
-    for g in groups:  # lo stesso annuncio può comparire più volte (foto + titolo)
+    merged = {}
+    for g in groups:
         key = (g["source"], g["source_id"])
         if key in merged:
             merged[key]["texts"] += g["texts"]
             merged[key]["img"] = merged[key]["img"] or g["img"]
         else:
             merged[key] = g
-
     items = []
     for g in merged.values():
-        blob = " | ".join(g["texts"][:25])
-        title = next((t for t in g["texts"] if len(t) > 12 and not parse_price(t) and "€" not in t), None)
+        texts = g["texts"][:25]
+        blob = " | ".join(texts)
+        title = next((t for t in texts if len(t) > 12 and not _price(t) and "€" not in t
+                      and not t.lower().startswith(("vedi ", "novità", "da "))), None)
+        title = title.rstrip(" ,") if title else None
+        # Casa.it scrive la zona su una riga a parte: "Padova, Milano (MI)"
+        zone = next((t for t in texts if re.search(r"Milano \(MI\)$", t) and t != title), None)
+        price, old_price = _price_with_drop(texts)
         items.append({
             "source": g["source"], "source_id": g["source_id"], "url": g["url"],
-            "title": title, "price": parse_price(blob), "sqm": parse_sqm(blob), "rooms": parse_rooms(blob),
-            "address": title, "thumbnail": g["img"], "description": blob[:600],
+            "title": title, "price": price, "old_price": old_price,
+            "sqm": parse_sqm(blob), "rooms": (parse_rooms(title or "") or parse_rooms(blob)),
+            "address": f"{title}, {zone}" if title and zone else title,
+            "thumbnail": g["img"], "description": blob[:600],
             "is_auction": 1 if re.search(r"\basta\b", blob, re.I) else 0,
         })
     return items
 
 
-def _decode(s) -> str:
-    out = ""
-    for part, enc in decode_header(s or ""):
-        out += part.decode(enc or "utf-8", errors="replace") if isinstance(part, bytes) else part
-    return out
+_PRICE_RX = re.compile(r"€\s*(\d{1,3}(?:\.\d{3})+|\d{5,8})(?![\d.])|(?<![\d.])(\d{1,3}(?:\.\d{3})+|\d{5,8})\s*€(?!\s*/)")
 
 
-def _html_of(msg) -> str:
+def _price(text: str) -> int | None:
+    """Primo prezzo in euro nel testo ('€ 250.000', '250.000 €'); ignora i €/m²."""
+    for m in _PRICE_RX.finditer(text):
+        val = int((m.group(1) or m.group(2)).replace(".", ""))
+        if 10_000 <= val <= 50_000_000:
+            return val
+    return None
+
+
+def _price_with_drop(texts: list[str]) -> tuple[int | None, int | None]:
+    """Prezzo attuale e, se l'avviso segnala un ribasso (↓8%), il prezzo precedente."""
+    joined = " ".join(texts)  # Casa.it mette "€" e la cifra in due blocchi separati
+    if "↓" in joined:
+        before, after = joined.split("↓", 1)
+        now = _price(after)
+        if now:
+            old = _price(before[-60:])
+            return now, (old if old and old > now else None)
+    return _price(joined), None
+
+
+def _html_of(msg):
     for part in msg.walk():
         if part.get_content_type() == "text/html":
             return part.get_payload(decode=True).decode(part.get_content_charset() or "utf-8", errors="replace")
@@ -155,6 +173,13 @@ def _html_of(msg) -> str:
     return ""
 
 
+def _decode(s) -> str:
+    out = ""
+    for part, enc in decode_header(s or ""):
+        out += part.decode(enc or "utf-8", errors="replace") if isinstance(part, bytes) else part
+    return out
+
+
 def fetch(cfg: dict) -> list[dict]:
     scfg = cfg.get("fonti", {}).get("email", {})
     if not scfg.get("attiva", True):
@@ -163,7 +188,7 @@ def fetch(cfg: dict) -> list[dict]:
     if not user or not pwd:
         log("Email: credenziali non impostate, salto questa fonte")
         return []
-    host = os.environ.get("EMAIL_IMAP_HOST", "imap.gmail.com")
+    host = os.environ.get("EMAIL_IMAP_HOST") or "imap.gmail.com"
     since = (dt.date.today() - dt.timedelta(days=int(scfg.get("giorni_indietro", 3)))).strftime("%d-%b-%Y")
     items: list[dict] = []
     with imaplib.IMAP4_SSL(host) as imap:
@@ -186,5 +211,6 @@ def fetch(cfg: dict) -> list[dict]:
                 log("Email: messaggio non leggibile:", _decode(msg.get("Subject")), exc)
                 continue
             items.extend(found)
-    log(f"Email: {len(items)} annunci trovati")
+    no_price = sum(1 for i in items if not i["price"])
+    log(f"Email: {len(items)} annunci trovati" + (f" ({no_price} senza prezzo)" if no_price else ""))
     return items
