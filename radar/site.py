@@ -26,23 +26,26 @@ def export(con, cfg: dict, day: str, omi_values: dict, demo: bool = False) -> di
             "s": r["score"], "d": d, "h": history(con, r["uid"]),
         })
 
+    # Statistiche per quartiere: solo compravendite normali (le aste hanno prezzi base non confrontabili)
+    soglia = cfg.get("telegram", {}).get("soglia_nuovi", 70)
     stats: dict[str, dict] = {}
     for s in con.execute("SELECT * FROM quartiere_stats ORDER BY date").fetchall():
         q = stats.setdefault(s["quartiere"], {"serie": []})
         q["serie"].append([s["date"], s["median_ppsqm"], s["n"]])
     for q, v in stats.items():
-        active = [l for l in listings if l["q"] == q and l["att"] and not l["dup"] and l["p"] and l["mq"]]
+        active = [l for l in listings if l["q"] == q and l["att"] and not l["dup"] and not l["asta"] and l["p"] and l["mq"]]
         v["n"] = len(active)
         v["mediana"] = round(statistics.median([l["p"] / l["mq"] for l in active])) if active else None
-        v["occasioni"] = sum(1 for l in active if (l["s"] or 0) >= cfg.get("telegram", {}).get("soglia_nuovi", 70))
+        v["occasioni"] = sum(1 for l in active if (l["s"] or 0) >= soglia)
         v["nuovi_7g"] = sum(1 for l in active if days_between(l["first"], day) <= 7)
+        v["aste"] = sum(1 for l in listings if l["q"] == q and l["att"] and not l["dup"] and l["asta"])
         serie = v["serie"]
         old = next((x for x in serie if days_between(x[0], day) <= 90 and x[2] >= 8), None)
         v["trend_pct"] = round(100 * (serie[-1][1] / old[1] - 1), 1) if old and old[1] and old is not serie[-1] else None
 
     data = {
         "generato": day, "demo": demo, "listings": listings, "quartieri": stats,
-        "omi": omi_values, "soglia": cfg.get("telegram", {}).get("soglia_nuovi", 70),
+        "omi": omi_values, "soglia": soglia,
         "fonti": sorted({l["src"] for l in listings}),
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)

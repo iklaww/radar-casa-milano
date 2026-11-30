@@ -1,4 +1,8 @@
-"""Notifiche Telegram. Secret: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID."""
+"""Notifiche Telegram. Secret: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
+
+Le aste non generano avvisi né compaiono nel riepilogo (si consultano nella sezione Aste della dashboard),
+a meno di impostare `aste = true` nella sezione [telegram] di config.toml.
+"""
 from __future__ import annotations
 
 import html
@@ -59,6 +63,8 @@ def _matches(r, cfg) -> bool:
     ric, tg = cfg.get("ricerca", {}), cfg.get("telegram", {})
     if r["dup_of"]:
         return False
+    if r["is_auction"] and not tg.get("aste", False):
+        return False
     if ric.get("prezzo_max") and r["price"] and r["price"] > ric["prezzo_max"]:
         return False
     if ric.get("prezzo_min") and r["price"] and r["price"] < ric["prezzo_min"]:
@@ -75,12 +81,12 @@ def _matches(r, cfg) -> bool:
     return True
 
 
-def _once(con, uid, kind, key, day) -> bool:
-    """True se questa notifica non è ancora stata inviata."""
-    if con.execute("SELECT 1 FROM notified WHERE uid=? AND kind=? AND key=?", (uid, kind, key)).fetchone():
-        return False
-    con.execute("INSERT INTO notified (uid, kind, key, date) VALUES (?,?,?,?)", (uid, kind, key, day))
-    return True
+def _already(con, uid, kind, key) -> bool:
+    return con.execute("SELECT 1 FROM notified WHERE uid=? AND kind=? AND key=?", (uid, kind, key)).fetchone() is not None
+
+
+def _mark(con, uid, kind, key, day) -> None:
+    con.execute("INSERT OR IGNORE INTO notified (uid, kind, key, date) VALUES (?,?,?,?)", (uid, kind, key, day))
 
 
 def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
@@ -95,7 +101,7 @@ def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
     soglia_rib = float(tg.get("soglia_ribasso_pct", 3))
     first_run = con.execute("SELECT COUNT(*) FROM notified").fetchone()[0] == 0 and \
         con.execute("SELECT COUNT(DISTINCT first_seen) FROM listings").fetchone()[0] <= 1
-    messages: list[tuple[float, str]] = []
+    messages: list[tuple[float, str, tuple]] = []
 
     for uid, status in changes.items():
         r = con.execute("SELECT * FROM listings WHERE uid=?", (uid,)).fetchone()
@@ -105,30 +111,34 @@ def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
         watched = uid in preferiti
         if not (watched or _matches(r, cfg)):
             continue
-        if status == "new" and r["score"] >= soglia and not first_run:
-            if _once(con, uid, "nuovo", "1", day):
-                messages.append((r["score"], _card(r, d, dash, "🏠 Nuova occasione")))
+        if status == "new" and r["score"] >= soglia and not first_run and not _already(con, uid, "nuovo", "1"):
+            messages.append((r["score"], _card(r, d, dash, "🏠 Nuova occasione"), (uid, "nuovo", "1")))
         elif status == "price_change":
             hist = con.execute("SELECT price FROM price_history WHERE uid=? ORDER BY date DESC LIMIT 2", (uid,)).fetchall()
             if len(hist) == 2 and hist[0]["price"] < hist[1]["price"]:
                 pct = 100 * (1 - hist[0]["price"] / hist[1]["price"])
-                if (pct >= soglia_rib or watched) and _once(con, uid, "ribasso", str(hist[0]["price"]), day):
+                key = str(hist[0]["price"])
+                if (pct >= soglia_rib or watched) and not _already(con, uid, "ribasso", key):
                     head = f"📉 Ribasso del {pct:.1f}%" + (" (preferito)" if watched else "")
-                    messages.append((100 + r["score"], _card(r, d, dash, head)))
+                    messages.append((100 + r["score"], _card(r, d, dash, head), (uid, "ribasso", key)))
 
     messages.sort(key=lambda m: -m[0])
-    limit = int(tg.get("max_messaggi", 15))
-    sent = sum(1 for _, text in messages[:limit] if send(text))
+    sent = 0
+    for _, text, mark in messages[:int(tg.get("max_messaggi", 15))]:
+        if send(text):  # segna come inviato solo se Telegram l'ha ricevuto
+            _mark(con, *mark, day)
+            sent += 1
 
-       if tg.get("riepilogo_giornaliero", True) and not con.execute(
-            "SELECT 1 FROM notified WHERE uid='*' AND kind='riepilogo' AND key=?", (day,)).fetchone():
+    if tg.get("riepilogo_giornaliero", True) and not _already(con, "*", "riepilogo", day):
         top = [r for r in con.execute(
-            "SELECT * FROM listings WHERE active=1 AND dup_of IS NULL AND score IS NOT NULL ORDER BY score DESC LIMIT 60")
+            "SELECT * FROM listings WHERE active=1 AND dup_of IS NULL AND score IS NOT NULL ORDER BY score DESC LIMIT 80")
             if _matches(r, cfg)][:5]
         if top:
             e = html.escape
             n_new = sum(1 for s in changes.values() if s == "new")
             n_drop = sum(1 for s in changes.values() if s == "price_change")
+            n_aste = con.execute("SELECT COUNT(*) FROM listings WHERE active=1 AND is_auction=1 AND dup_of IS NULL"
+                                 ).fetchone()[0]
             lines = [f"<b>☀️ Radar casa · {day}</b>", f"{n_new} nuovi annunci · {n_drop} variazioni di prezzo", "",
                      "<b>Le 5 migliori occasioni ora</b>"]
             for i, r in enumerate(top, 1):
@@ -137,9 +147,11 @@ def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
                 lines.append(f"{i}. {link}\n   {e(r['quartiere'] or '')} · {fmt_eur(r['price'])} · ⭐ {r['score']:.0f}")
             if dash:
                 lines += ["", f'<a href="{e(dash)}">Apri la dashboard</a>']
-                        if send("\n".join(lines)):
+                if n_aste and not tg.get("aste", False):
+                    lines.append(f'<a href="{e(dash)}#aste">' + ("1 asta in corso" if n_aste == 1 else f"{n_aste} aste in corso") + "</a>")
+            if send("\n".join(lines)):
+                _mark(con, "*", "riepilogo", day, day)
                 sent += 1
-                con.execute("INSERT OR IGNORE INTO notified (uid, kind, key, date) VALUES ('*','riepilogo',?,?)", (day, day))
     if first_run and changes:
         log("Primo avvio: non invio un messaggio per ogni annuncio, solo il riepilogo")
     return sent

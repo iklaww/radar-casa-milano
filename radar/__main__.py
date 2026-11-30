@@ -54,9 +54,10 @@ def run() -> None:
     sent = notify.run(con, cfg, day, changes)
     site.export(con, cfg, day, values)
     con.commit()
+    n_aste = con.execute("SELECT COUNT(*) FROM listings WHERE active=1 AND is_auction=1").fetchone()[0]
     log(f"Fatto: {sum(s == 'new' for s in changes.values())} nuovi, "
         f"{sum(s == 'price_change' for s in changes.values())} variazioni di prezzo, "
-        f"{expired} scaduti, {dups} doppioni, {sent} messaggi Telegram")
+        f"{expired} scaduti, {dups} doppioni, {n_aste} aste attive, {sent} messaggi Telegram")
 
 
 def demo() -> None:
