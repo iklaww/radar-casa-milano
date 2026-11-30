@@ -10,6 +10,7 @@
 :root{
   --bg:#f6f4ef; --panel:#fffdf9; --ink:#1d1c1a; --muted:#6c675f; --line:#e4dfd5; --soft:#efebe3;
   --accent:#0e6b4a; --accent-soft:#e2f0e8; --warn:#a8531a; --warn-soft:#f8e9dc; --danger:#a23a2a;
+  --auction:#7a4a12; --auction-soft:#f6ead8;
   --s5:#0e6b4a; --s4:#4b9e6b; --s3:#c79a1e; --s2:#d77a2d; --s1:#b8b2a7;
   --radius:12px; --shadow:0 1px 2px rgba(30,25,15,.06),0 4px 16px rgba(30,25,15,.06);
   font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -18,14 +19,20 @@
 *{box-sizing:border-box} body{margin:0} button,input,select{font:inherit;color:inherit}
 a{color:var(--accent)}
 .num{font-variant-numeric:tabular-nums}
-header{display:flex;align-items:center;gap:16px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:1000}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em;font-size:17px}
+header{display:flex;align-items:center;gap:16px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:1000;min-height:57px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em;font-size:17px;white-space:nowrap}
 .brand .dot{width:12px;height:12px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
 header .meta{color:var(--muted);font-size:13px}
 header .spacer{flex:1}
+.tabs{display:flex;background:var(--soft);border-radius:10px;padding:3px;gap:2px}
+.tab{border:0;background:transparent;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:14px;font-weight:600;color:var(--muted);white-space:nowrap}
+.tab.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.tab[data-view=aste].on{color:var(--auction)}
+.tab .c{font-weight:500;color:var(--muted);margin-left:4px;font-size:12px}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:14px}
 .btn:hover{background:var(--soft)} .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .demo{background:var(--warn-soft);color:var(--warn);padding:8px 20px;font-size:13px;border-bottom:1px solid #efd5bf}
+.aste-note{background:var(--auction-soft);color:var(--auction);padding:9px 20px;font-size:13px;border-bottom:1px solid #ead7bb;line-height:1.45}
 .layout{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:calc(100vh - 57px)}
 aside{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;max-height:calc(100vh - 57px);position:sticky;top:57px}
 aside .tools{padding:14px;display:flex;gap:8px;border-bottom:1px solid var(--line)}
@@ -34,6 +41,7 @@ aside input{flex:1}
 #qlist{overflow:auto;flex:1;padding:6px}
 .qi{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:9px 10px;border-radius:9px;cursor:pointer;border:1px solid transparent}
 .qi:hover{background:var(--soft)} .qi.sel{background:var(--accent-soft);border-color:#bcdccb}
+.aste .qi.sel{background:var(--auction-soft);border-color:#e3cba6}
 .qi .n{font-weight:600;font-size:14px}
 .qi .v{font-size:14px;text-align:right}
 .qi .sub{color:var(--muted);font-size:12px}
@@ -41,6 +49,7 @@ aside input{flex:1}
 .up{color:var(--danger)} .down{color:var(--accent)}
 .badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--soft);color:var(--muted);white-space:nowrap}
 .badge.g{background:var(--accent-soft);color:var(--accent)} .badge.w{background:var(--warn-soft);color:var(--warn)} .badge.r{background:#f6e0dc;color:var(--danger)}
+.badge.a{background:var(--auction-soft);color:var(--auction)}
 main{padding:16px 20px 40px;min-width:0}
 .filters{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin-bottom:14px}
 .filters label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
@@ -64,16 +73,17 @@ main{padding:16px 20px 40px;min-width:0}
 .l-card.off{opacity:.55}
 .l-top{display:flex;gap:10px;align-items:flex-start}
 .sc{flex:none;width:42px;height:42px;border-radius:10px;color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px}
+.sc.pct{font-size:13px}
 .l-title{font-weight:600;font-size:14px;line-height:1.3}
 .l-q{font-size:12px;color:var(--muted)}
 .l-price{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .l-price b{font-size:18px} .l-price span{font-size:13px;color:var(--muted)}
+.l-price .lab{font-size:11px;color:var(--auction);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
 .l-badges{display:flex;gap:5px;flex-wrap:wrap}
 .star{margin-left:auto;background:none;border:none;font-size:18px;cursor:pointer;color:#c9c2b5;padding:0 2px;line-height:1}
 .star.on{color:#d19a12}
 .more{display:block;margin:16px auto 0}
 .empty{padding:30px;text-align:center;color:var(--muted)}
-/* drawer */
 #shade{position:fixed;inset:0;background:rgba(20,18,14,.32);z-index:1999;display:none}
 #drawer{position:fixed;top:0;right:0;height:100vh;width:min(560px,100vw);background:var(--panel);z-index:2000;transform:translateX(100%);transition:transform .2s;overflow:auto;box-shadow:-10px 0 30px rgba(0,0,0,.12)}
 #drawer.open{transform:none} #shade.open{display:block}
@@ -89,14 +99,17 @@ main{padding:16px 20px 40px;min-width:0}
 .note{font-size:12px;color:var(--muted);line-height:1.45}
 .offer{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .offer .fact{background:var(--accent-soft)}
+.offer.a .fact{background:var(--auction-soft)}
 .code{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:var(--soft);padding:3px 7px;border-radius:6px}
 .desc{font-size:13px;line-height:1.5;color:#3c3934;white-space:pre-line}
 .comps{width:100%;border-collapse:collapse;font-size:13px}
 .comps td,.comps th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
 .comps th{color:var(--muted);font-weight:500;font-size:12px}
 .comps tr{cursor:pointer} .comps tbody tr:hover{background:var(--soft)}
+.checklist{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.55;color:#3c3934}
 svg text{font-family:inherit}
 .fallback-note{position:absolute;left:10px;bottom:8px;font-size:11px;color:var(--muted);background:rgba(255,255,255,.8);padding:2px 6px;border-radius:5px}
+[hidden]{display:none !important}
 @media (max-width:900px){
   .layout{grid-template-columns:minmax(0,1fr)}
   aside{min-width:0;position:static;max-height:none;border-right:none;border-bottom:1px solid var(--line)}
@@ -104,18 +117,24 @@ svg text{font-family:inherit}
   .qi{min-width:170px;border-color:var(--line)}
   .summary{grid-template-columns:1fr} .kpis{grid-template-columns:repeat(2,1fr)}
   #map{height:320px} header .meta{display:none} .bars .row{grid-template-columns:120px 1fr 44px}
+  header{flex-wrap:wrap;gap:8px 12px;padding:10px 14px}
 }
 </style>
 </head>
 <body>
 <header>
   <div class="brand"><span class="dot"></span>Radar Casa Milano</div>
+  <div class="tabs" role="tablist">
+    <button class="tab on" data-view="annunci" role="tab">Annunci<span class="c num" id="c-annunci"></span></button>
+    <button class="tab" data-view="aste" role="tab">Aste<span class="c num" id="c-aste"></span></button>
+  </div>
   <div class="meta" id="meta">Caricamento…</div>
   <div class="spacer"></div>
   <button class="btn" id="favBtn" title="Mostra solo i preferiti">☆ Preferiti</button>
 </header>
 <div class="demo" id="demo" hidden>Stai guardando <b>dati di esempio inventati</b>. Gli annunci veri compariranno dopo la prima raccolta automatica.</div>
-<div class="layout">
+<div class="aste-note" id="asteNote" hidden>Qui trovi le <b>aste giudiziarie</b>, tenute fuori dagli annunci normali, dalle statistiche dei quartieri e dagli avvisi Telegram. Il prezzo mostrato è la <b>base d'asta</b>: il prezzo finale si decide in gara e di solito sale. Lo sconto è calcolato rispetto ai prezzi richiesti per case simili nella stessa zona.</div>
+<div class="layout" id="layout">
   <aside>
     <div class="tools">
       <input id="qsearch" placeholder="Cerca quartiere…" autocomplete="off">
@@ -131,12 +150,11 @@ svg text{font-family:inherit}
       <label>Prezzo max (€)<input type="number" id="f-pmax" step="10000" min="0" placeholder="nessuno"></label>
       <label>Superficie min (m²)<input type="number" id="f-mq" step="5" min="0" placeholder="0"></label>
       <label>Locali min<select id="f-loc"><option value="0">tutti</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
-      <label>Punteggio min: <span id="f-s-v" class="num">0</span><input type="range" id="f-s" min="0" max="100" step="5" value="0"></label>
+      <label id="f-s-wrap">Punteggio min: <span id="f-s-v" class="num">0</span><input type="range" id="f-s" min="0" max="100" step="5" value="0"></label>
       <label>Fonte<select id="f-src"><option value="">tutte</option></select></label>
-      <label class="chk"><input type="checkbox" id="f-drop">Solo ribassati</label>
+      <label class="chk" id="f-drop-wrap"><input type="checkbox" id="f-drop">Solo ribassati</label>
       <label class="chk"><input type="checkbox" id="f-new">Nuovi (7 giorni)</label>
       <label class="chk"><input type="checkbox" id="f-risk">Nascondi nuda propr./occupati</label>
-      <label class="chk"><input type="checkbox" id="f-asta">Nascondi aste</label>
       <label class="chk"><input type="checkbox" id="f-off">Mostra anche venduti/ritirati</label>
       <button class="btn" id="f-reset">Azzera</button>
     </div>
@@ -148,11 +166,7 @@ svg text{font-family:inherit}
     <div class="legend" id="legend"></div>
     <div class="listhead">
       <h3 id="count"></h3><div class="spacer"></div>
-      <select id="lsort" class="btn">
-        <option value="score">Migliori occasioni</option><option value="sconto">Più sotto la mediana</option>
-        <option value="nuovi">Più recenti</option><option value="ribasso">Ribasso maggiore</option>
-        <option value="prezzo">Prezzo ↑</option><option value="ppsqm">€/m² ↑</option>
-      </select>
+      <select id="lsort" class="btn"></select>
     </div>
     <div class="grid" id="grid"></div>
     <button class="btn more" id="more" hidden>Mostra altri</button>
@@ -170,16 +184,23 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const cap = s => (s || "").toLowerCase().replace(/(^|[\s\-'(.\/])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 const COLORS = ["--s1","--s2","--s3","--s4","--s5"].map(v => getComputedStyle(document.documentElement).getPropertyValue(v).trim());
 const tier = s => s == null ? 0 : s >= 80 ? 4 : s >= 65 ? 3 : s >= 45 ? 2 : s >= 25 ? 1 : 0;
-const scol = s => COLORS[tier(s)];
+const tierA = p => p == null ? 0 : p >= 45 ? 4 : p >= 35 ? 3 : p >= 25 ? 2 : p >= 10 ? 1 : 0;   // sconto % della base d'asta
+const sconto = l => l.d ? l.d.sconto_zona_pct : null;
+const lTier = l => l.asta ? tierA(sconto(l)) : tier(l.s);
+const lCol = l => COLORS[lTier(l)];
 const daysAgo = (d, ref) => Math.round((new Date(ref) - new Date(d)) / 864e5);
+const occLabel = n => n === 1 ? "1 occasione" : n + " occasioni";
+const astaLabel = n => n === 1 ? "1 asta" : n + " aste";
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 };
 let DATA, BY_UID = {}, favs = new Set(store.get("radar-fav", [])), onlyFav = false;
-const state = { q: null, page: 1 };
+const state = { q: null, page: 1, view: "annunci" };
 const PAGE = 60;
+const isAste = () => state.view === "aste";
+const inView = l => isAste() ? !!l.asta : !l.asta;
 
 async function load() {
   if (window.RADAR_DATA) return window.RADAR_DATA;
@@ -187,16 +208,16 @@ async function load() {
   if (!r.ok) throw new Error("data.json non trovato");
   return r.json();
 }
-
 function ppsqm(l) { return l.p && l.mq ? l.p / l.mq : null; }
+function median(a) { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
 
+/* Annunci della sezione corrente con i filtri (ignoreQ: senza filtro quartiere) */
 function filtered(ignoreQ = false) {
   const pmax = +$("#f-pmax").value || 0, mq = +$("#f-mq").value || 0, loc = +$("#f-loc").value || 0;
-  const smin = +$("#f-s").value || 0, src = $("#f-src").value;
-  const drop = $("#f-drop").checked, nw = $("#f-new").checked, risk = $("#f-risk").checked;
-  const asta = $("#f-asta").checked, off = $("#f-off").checked;
+  const smin = isAste() ? 0 : (+$("#f-s").value || 0), src = $("#f-src").value;
+  const drop = !isAste() && $("#f-drop").checked, nw = $("#f-new").checked, risk = $("#f-risk").checked, off = $("#f-off").checked;
   return DATA.listings.filter(l => {
-    if (l.dup) return false;
+    if (l.dup || !inView(l)) return false;
     if (!off && !l.att) return false;
     if (!ignoreQ && state.q && l.q !== state.q) return false;
     if (onlyFav && !favs.has(l.uid)) return false;
@@ -208,45 +229,45 @@ function filtered(ignoreQ = false) {
     if (drop && !(l.d && l.d.ribasso_pct > 0)) return false;
     if (nw && daysAgo(l.first, DATA.generato) > 7) return false;
     if (risk && l.d && l.d.flags && l.d.flags.rischio.length) return false;
-    if (asta && l.asta) return false;
     return true;
   });
 }
 
-function median(a) { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
-
-/* ── Quartieri ───────────────────────────── */
+/* ── Quartieri (calcolati sulla sezione corrente) ── */
 function renderQuartieri() {
   const term = $("#qsearch").value.trim().toLowerCase(), sort = $("#qsort").value;
-  let qs = Object.entries(DATA.quartieri).filter(([n, v]) => v.n > 0 && n.toLowerCase().includes(term));
-  const cmp = { nome: (a, b) => a[0].localeCompare(b[0]), occ: (a, b) => b[1].occasioni - a[1].occasioni,
-    prezzo: (a, b) => (a[1].mediana || 1e9) - (b[1].mediana || 1e9), prezzod: (a, b) => (b[1].mediana || 0) - (a[1].mediana || 0),
-    n: (a, b) => b[1].n - a[1].n }[sort];
+  const pool = filtered(true);
+  const groups = {};
+  pool.forEach(l => { if (!l.q) return; (groups[l.q] ||= []).push(l); });
+  let qs = Object.entries(groups).map(([n, ls]) => ({
+    n, ls, count: ls.length, med: median(ls.map(ppsqm).filter(Boolean)),
+    occ: isAste() ? ls.filter(l => (sconto(l) ?? 0) >= 35).length : ls.filter(l => (l.s || 0) >= DATA.soglia).length,
+    trend: !isAste() && DATA.quartieri[n] ? DATA.quartieri[n].trend_pct : null
+  })).filter(x => x.n.toLowerCase().includes(term));
+  const cmp = { nome: (a, b) => a.n.localeCompare(b.n), occ: (a, b) => b.occ - a.occ,
+    prezzo: (a, b) => (a.med || 1e9) - (b.med || 1e9), prezzod: (a, b) => (b.med || 0) - (a.med || 0), n: (a, b) => b.count - a.count }[sort];
   qs.sort(cmp);
-  const all = DATA.listings.filter(l => l.att && !l.dup);
-  const allOcc = all.filter(l => (l.s || 0) >= DATA.soglia).length;
+  const unit = isAste() ? astaLabel : n => n + " annunci";
+  const occBadge = n => !n ? "" : isAste() ? ` · <span class="badge a">${n} con sconto ≥35%</span>` : ` · <span class="badge g">${occLabel(n)}</span>`;
+  const allOcc = isAste() ? pool.filter(l => (sconto(l) ?? 0) >= 35).length : pool.filter(l => (l.s || 0) >= DATA.soglia).length;
   const row = (name, label, v, sub, tr) => `<div class="qi ${state.q === name ? "sel" : ""}" data-q="${esc(name ?? "")}">
       <span class="n">${esc(label)}</span><span class="v num">${v}</span>
       <span class="sub">${sub}</span><span class="tr num">${tr}</span></div>`;
-  let html = term ? "" : row(null, "Tutta Milano", fmtE(median(all.filter(ppsqm).map(ppsqm))) + "/m²",
-    `${all.length} annunci${allOcc ? ` · <span class="badge g">${occLabel(allOcc)}</span>` : ""}`, "");
-  html += qs.map(([n, v]) => row(n, cap(n), v.mediana ? fmtE(v.mediana) + "/m²" : "—",
-    `${v.n} annunci${v.occasioni ? ` · <span class="badge g">${occLabel(v.occasioni)}</span>` : ""}`,
-    v.trend_pct == null ? "" : `<span title="Variazione del €/m² mediano richiesto negli ultimi 90 giorni" class="${v.trend_pct > 0 ? "up" : v.trend_pct < 0 ? "down" : ""}">${v.trend_pct > 0 ? "▲" : v.trend_pct < 0 ? "▼" : "="} ${Math.abs(v.trend_pct)}%</span>`)).join("");
-  $("#qlist").innerHTML = html || `<div class="empty">Nessun quartiere</div>`;
+  let html = term ? "" : row(null, "Tutta Milano", fmtE(median(pool.map(ppsqm).filter(Boolean))) + "/m²", unit(pool.length) + occBadge(allOcc), "");
+  html += qs.map(x => row(x.n, cap(x.n), x.med ? fmtE(x.med) + "/m²" : "—", unit(x.count) + occBadge(x.occ),
+    x.trend == null ? "" : `<span title="Variazione del €/m² mediano richiesto negli ultimi 90 giorni" class="${x.trend > 0 ? "up" : x.trend < 0 ? "down" : ""}">${x.trend > 0 ? "▲" : x.trend < 0 ? "▼" : "="} ${Math.abs(x.trend)}%</span>`)).join("");
+  $("#qlist").innerHTML = html || `<div class="empty">${isAste() ? "Nessuna asta" : "Nessun quartiere"}</div>`;
   document.querySelectorAll(".qi").forEach(el => el.onclick = () => selectQ(el.dataset.q || null));
 }
-
-const occLabel = n => n === 1 ? "1 occasione" : n + " occasioni";
 function selectQ(q) {
   state.q = q; state.page = 1;
-  setHash(q ? "q=" + encodeURIComponent(q) : "");
+  setHash(viewHash());
   renderAll(true);
 }
 
-/* ── Riepilogo quartiere + grafici ───────── */
+/* ── Grafici ── */
 function sparkline(serie, w = 520, h = 150) {
-  const pts = serie.filter(s => s[1]);
+  const pts = (serie || []).filter(s => s[1]);
   if (pts.length < 2) return `<div class="note">L'andamento comparirà dopo qualche giorno di raccolta.</div>`;
   const xs = pts.map(p => +new Date(p[0])), ys = pts.map(p => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), lo = Math.min(...ys) * 0.97, hi = Math.max(...ys) * 1.03;
@@ -264,7 +285,6 @@ function sparkline(serie, w = 520, h = 150) {
     <text x="${pad.l}" y="${h - 4}" font-size="11" fill="var(--muted)">${fmtD(x0)}</text>
     <text x="${w - pad.r}" y="${h - 4}" font-size="11" fill="var(--muted)" text-anchor="end">${fmtD(x1)}</text></svg>`;
 }
-
 function barsByQuartiere() {
   const qs = Object.entries(DATA.quartieri).filter(([, v]) => v.mediana && v.n >= 3).sort((a, b) => b[1].mediana - a[1].mediana);
   if (!qs.length) return `<div class="note">Servono più annunci per il confronto.</div>`;
@@ -276,28 +296,43 @@ function barsByQuartiere() {
       <rect x="${lw}" y="${i * rowH + 4}" width="${bw}" height="13" rx="3" fill="var(--accent)" opacity=".8"/>
       <text x="${lw + bw + 6}" y="${i * rowH + 14}" font-size="11" fill="var(--muted)">${fmtN(v.mediana)}</text></g>`; }).join("")}</svg>`;
 }
-
-function histogram(values, mark, w = 520, h = 120) {
-  if (values.length < 3) return "";
+function histogram(values, mark, unit = "€/m²", color = "var(--s4)", w = 520, h = 120) {
+  if (values.length < 3) return `<div class="note">Servono almeno 3 ${isAste() ? "aste" : "annunci"} per il grafico.</div>`;
   const lo = Math.min(...values), hi = Math.max(...values), nb = 14, step = (hi - lo) / nb || 1;
   const bins = Array(nb).fill(0); values.forEach(v => bins[Math.min(nb - 1, Math.floor((v - lo) / step))]++);
   const mx = Math.max(...bins), pad = 18, bw = (w - 20) / nb;
-  return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Distribuzione €/m²">
-    ${bins.map((b, i) => `<rect x="${10 + i * bw + 1}" y="${h - pad - (h - pad - 8) * b / mx}" width="${bw - 2}" height="${(h - pad - 8) * b / mx}" rx="2" fill="var(--s4)" opacity=".55"/>`).join("")}
-    ${mark ? `<line x1="${10 + (mark - lo) / (hi - lo || 1) * (w - 20)}" x2="${10 + (mark - lo) / (hi - lo || 1) * (w - 20)}" y1="4" y2="${h - pad}" stroke="var(--ink)" stroke-dasharray="3 3"/>` : ""}
-    <text x="10" y="${h - 4}" font-size="11" fill="var(--muted)">${fmtN(lo)} €/m²</text>
-    <text x="${w - 10}" y="${h - 4}" font-size="11" fill="var(--muted)" text-anchor="end">${fmtN(hi)} €/m²</text></svg>`;
+  const fmt = v => unit === "%" ? Math.round(v) + "%" : fmtN(v) + " " + unit;
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Distribuzione">
+    ${bins.map((b, i) => `<rect x="${10 + i * bw + 1}" y="${h - pad - (h - pad - 8) * b / mx}" width="${bw - 2}" height="${(h - pad - 8) * b / mx}" rx="2" fill="${color}" opacity=".55"/>`).join("")}
+    ${mark != null ? `<line x1="${10 + (mark - lo) / (hi - lo || 1) * (w - 20)}" x2="${10 + (mark - lo) / (hi - lo || 1) * (w - 20)}" y1="4" y2="${h - pad}" stroke="var(--ink)" stroke-dasharray="3 3"/>` : ""}
+    <text x="10" y="${h - 4}" font-size="11" fill="var(--muted)">${fmt(lo)}</text>
+    <text x="${w - 10}" y="${h - 4}" font-size="11" fill="var(--muted)" text-anchor="end">${fmt(hi)}</text></svg>`;
 }
 
+/* ── Riepilogo in alto ── */
 function renderSummary(list) {
-  const q = state.q, v = q ? DATA.quartieri[q] : null;
-  const pp = list.map(ppsqm).filter(Boolean);
-  const med = median(pp);
-  const occ = list.filter(l => (l.s || 0) >= DATA.soglia).length;
+  const q = state.q, pp = list.map(ppsqm).filter(Boolean), med = median(pp);
   const nuovi = list.filter(l => daysAgo(l.first, DATA.generato) <= 7).length;
+  const name = q ? esc(cap(q)) : "Tutta Milano";
+  if (isAste()) {
+    const sc = list.map(sconto).filter(v => v != null), mSc = median(sc);
+    $("#qcard").innerHTML = `<h3>Aste${q ? " · quartiere" : ""}</h3><h2>${name}</h2>
+      <div class="note">Base d'asta confrontata con i prezzi richiesti per case simili nella stessa zona.</div>
+      <div class="kpis">
+        <div class="kpi"><div class="l">Aste in corso</div><div class="v num">${list.length}</div></div>
+        <div class="kpi"><div class="l">Base d'asta mediana</div><div class="v num">${fmtE(median(list.map(l => l.p).filter(Boolean)))}</div></div>
+        <div class="kpi"><div class="l">€/m² mediano (base)</div><div class="v num">${fmtN(med)}</div></div>
+        <div class="kpi"><div class="l">Sconto mediano sulla zona</div><div class="v num" style="color:var(--auction)">${mSc == null ? "—" : Math.round(mSc) + "%"}</div></div>
+      </div><div class="note" style="margin-top:10px">${nuovi === 1 ? "1 nuova" : nuovi + " nuove"} negli ultimi 7 giorni.</div>`;
+    $("#qchart").innerHTML = `<h3>Sconto della base d'asta sulla mediana di zona</h3>${histogram(sc, mSc, "%", "var(--auction)")}
+      <div class="note">Il tratteggio è lo sconto mediano. Gli sconti alti sono normali per le aste: tengono conto di tempi lunghi, stato dell'immobile non garantito e possibile occupazione.</div>`;
+    return;
+  }
+  const v = q ? DATA.quartieri[q] : null;
+  const occ = list.filter(l => (l.s || 0) >= DATA.soglia).length;
   const drops = list.filter(l => l.d && l.d.ribasso_pct > 0).length;
-  $("#qcard").innerHTML = `<h3>${q ? "Quartiere" : "Panoramica"}</h3><h2>${q ? esc(cap(q)) : "Tutta Milano"}</h2>
-    <div class="note">${v && v.trend_pct != null ? `Prezzo mediano richiesto ${v.trend_pct > 0 ? "in aumento" : "in calo"} del ${Math.abs(v.trend_pct)}% negli ultimi 90 giorni.` : "Annunci che corrispondono ai filtri."}</div>
+  $("#qcard").innerHTML = `<h3>${q ? "Quartiere" : "Panoramica"}</h3><h2>${name}</h2>
+    <div class="note">${v && v.trend_pct != null ? `Prezzo mediano richiesto ${v.trend_pct > 0 ? "in aumento" : v.trend_pct < 0 ? "in calo" : "stabile"}${v.trend_pct ? " del " + Math.abs(v.trend_pct) + "%" : ""} negli ultimi 90 giorni.` : "Annunci che corrispondono ai filtri (aste escluse)."}</div>
     <div class="kpis">
       <div class="kpi"><div class="l">€/m² mediano</div><div class="v num">${fmtN(med)}</div></div>
       <div class="kpi"><div class="l">Annunci</div><div class="v num">${list.length}</div></div>
@@ -312,8 +347,8 @@ function renderSummary(list) {
   }
 }
 
-/* ── Mappa ───────────────────────────────── */
-let map, layer, fitted = null;
+/* ── Mappa ── */
+let map, layer;
 function initMap() {
   if (!window.L) return;
   map = L.map("map", { zoomControl: true, scrollWheelZoom: false }).setView([45.4642, 9.19], 12);
@@ -325,56 +360,74 @@ function initMap() {
   map.on("click", () => map.scrollWheelZoom.enable());
 }
 function renderMap(list, refit) {
-  const pts = list.filter(l => l.lat && l.lon).sort((a, b) => (a.s || 0) - (b.s || 0));
+  const pts = list.filter(l => l.lat && l.lon).sort((a, b) => lTier(a) - lTier(b));
   if (!window.L) return renderFallbackMap(pts);
   layer.clearLayers();
   pts.forEach(l => {
-    const m = L.circleMarker([l.lat, l.lon], { radius: 4 + tier(l.s) * 1.6, color: "#fff", weight: 1, fillColor: scol(l.s), fillOpacity: .9 });
-    m.bindTooltip(`<b>${fmtE(l.p)}</b> · ${fmtN(l.mq)} m²<br>${esc(cap(l.q))} · ⭐ ${l.s == null ? "—" : Math.round(l.s)}`);
+    const m = L.circleMarker([l.lat, l.lon], { radius: 4 + lTier(l) * 1.6, color: "#fff", weight: 1, fillColor: lCol(l), fillOpacity: .9 });
+    const extra = l.asta ? `base d'asta · ${sconto(l) == null ? "—" : Math.round(sconto(l)) + "% sotto la zona"}` : `⭐ ${l.s == null ? "—" : Math.round(l.s)}`;
+    m.bindTooltip(`<b>${fmtE(l.p)}</b> · ${fmtN(l.mq)} m²<br>${esc(cap(l.q))} · ${extra}`);
     m.on("click", () => openDetail(l.uid));
     m.addTo(layer);
   });
-  if (refit && pts.length) {
-    map.fitBounds(L.latLngBounds(pts.map(l => [l.lat, l.lon])).pad(0.08), { maxZoom: 15 });
-  }
+  if (refit && pts.length) map.fitBounds(L.latLngBounds(pts.map(l => [l.lat, l.lon])).pad(0.08), { maxZoom: 15 });
+  if (refit && !pts.length) map.setView([45.4642, 9.19], 12);
 }
 function renderFallbackMap(pts) {
   const w = 900, h = 430, b = [9.04, 45.39, 9.28, 45.54];
   const X = lon => (lon - b[0]) / (b[2] - b[0]) * w, Y = lat => (1 - (lat - b[1]) / (b[3] - b[1])) * h;
   $("#map").innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
     <rect width="${w}" height="${h}" fill="#ece8df"/>
-    ${pts.map(l => `<circle cx="${X(l.lon).toFixed(1)}" cy="${Y(l.lat).toFixed(1)}" r="${4 + tier(l.s) * 1.4}" fill="${scol(l.s)}" stroke="#fff" stroke-width="1" data-uid="${esc(l.uid)}" style="cursor:pointer"><title>${esc(fmtE(l.p) + " · " + cap(l.q))}</title></circle>`).join("")}
+    ${pts.map(l => `<circle cx="${X(l.lon).toFixed(1)}" cy="${Y(l.lat).toFixed(1)}" r="${4 + lTier(l) * 1.4}" fill="${lCol(l)}" stroke="#fff" stroke-width="1" data-uid="${esc(l.uid)}" style="cursor:pointer"><title>${esc(fmtE(l.p) + " · " + cap(l.q))}</title></circle>`).join("")}
   </svg><div class="fallback-note">Mappa semplificata (la mappa stradale non è disponibile qui)</div>`;
   $("#map").querySelectorAll("circle").forEach(c => c.onclick = () => openDetail(c.dataset.uid));
 }
+function renderLegend() {
+  const items = isAste()
+    ? [["sconto ≥ 45%", 4], ["35–45%", 3], ["25–35%", 2], ["10–25%", 1], ["< 10%", 0]]
+    : [["≥ 80 ottimo", 4], ["65–80 buono", 3], ["45–65 interessante", 2], ["25–45 nella media", 1], ["< 25", 0]];
+  $("#legend").innerHTML = items.map(([t, i]) => `<span><i style="background:${COLORS[i]}"></i>${t}</span>`).join("") + `<span>· tocca un punto per i dettagli</span>`;
+}
 
-/* ── Elenco ──────────────────────────────── */
+/* ── Elenco ── */
 function badges(l) {
   const out = [], d = l.d || {}, f = d.flags || {};
-  if (daysAgo(l.first, DATA.generato) <= 7) out.push(`<span class="badge g">nuovo</span>`);
-  if (d.ribasso_pct > 0) out.push(`<span class="badge g">−${d.ribasso_pct}% ribasso</span>`);
-  if (l.asta) out.push(`<span class="badge w">asta</span>`);
+  if (daysAgo(l.first, DATA.generato) <= 7) out.push(`<span class="badge g">nuov${l.asta ? "a" : "o"}</span>`);
+  if (!l.asta && d.ribasso_pct > 0) out.push(`<span class="badge g">−${d.ribasso_pct}% ribasso</span>`);
   (f.rischio || []).forEach(x => out.push(`<span class="badge r">${esc(x)}</span>`));
-  (f.motivato || []).slice(0, 1).forEach(x => out.push(`<span class="badge w">${esc(x)}</span>`));
+  if (!l.asta) (f.motivato || []).slice(0, 1).forEach(x => out.push(`<span class="badge w">${esc(x)}</span>`));
   (f.info || []).filter(x => x !== "asta").slice(0, 2).forEach(x => out.push(`<span class="badge">${esc(x)}</span>`));
   if (!l.att) out.push(`<span class="badge">non più online</span>`);
   return out.join("");
 }
+function scoreBox(l) {
+  if (l.asta) { const s = sconto(l); return `<div class="sc pct num" style="background:${lCol(l)}" title="Sconto della base d'asta sulla mediana di zona">${s == null ? "–" : (s >= 0 ? "−" : "+") + Math.abs(Math.round(s)) + "%"}</div>`; }
+  return `<div class="sc num" style="background:${lCol(l)}">${l.s == null ? "–" : Math.round(l.s)}</div>`;
+}
 function card(l) {
-  const d = l.d || {}, sz = d.sconto_zona_pct;
+  const sz = sconto(l);
   return `<div class="l-card ${l.att ? "" : "off"}" data-uid="${esc(l.uid)}">
-    <div class="l-top"><div class="sc num" style="background:${scol(l.s)}">${l.s == null ? "–" : Math.round(l.s)}</div>
+    <div class="l-top">${scoreBox(l)}
       <div style="min-width:0"><div class="l-title">${esc(l.t || l.addr || "Annuncio")}</div>
       <div class="l-q">${esc(cap(l.q) || "quartiere n.d.")} · ${esc(l.src)}</div></div>
       <button class="star ${favs.has(l.uid) ? "on" : ""}" data-fav="${esc(l.uid)}" title="Preferito">★</button></div>
-    <div class="l-price"><b class="num">${fmtE(l.p)}</b><span class="num">${fmtN(ppsqm(l))} €/m² · ${fmtN(l.mq)} m²${l.loc ? " · " + l.loc + " loc." : ""}</span></div>
-    ${sz != null ? `<div class="note num" style="color:${sz >= 0 ? "var(--accent)" : "var(--muted)"}">${Math.abs(sz)}% ${sz >= 0 ? "sotto" : "sopra"} la mediana di zona</div>` : ""}
+    <div class="l-price">${l.asta ? `<span class="lab">Base d'asta</span>` : ""}<b class="num">${fmtE(l.p)}</b><span class="num">${fmtN(ppsqm(l))} €/m² · ${fmtN(l.mq)} m²${l.loc ? " · " + l.loc + " loc." : ""}</span></div>
+    ${sz != null ? `<div class="note num" style="color:${sz >= 0 ? (l.asta ? "var(--auction)" : "var(--accent)") : "var(--muted)"}">${Math.abs(sz)}% ${sz >= 0 ? "sotto" : "sopra"} la mediana di zona</div>` : ""}
     <div class="l-badges">${badges(l)}</div></div>`;
+}
+const SORTS = {
+  annunci: [["score", "Migliori occasioni"], ["sconto", "Più sotto la mediana"], ["nuovi", "Più recenti"], ["ribasso", "Ribasso maggiore"], ["prezzo", "Prezzo ↑"], ["ppsqm", "€/m² ↑"]],
+  aste: [["sconto", "Sconto maggiore"], ["nuovi", "Più recenti"], ["prezzo", "Base d'asta ↑"], ["ppsqm", "€/m² ↑"]]
+};
+function setupSort() {
+  const saved = store.get("radar-sort-" + state.view, SORTS[state.view][0][0]);
+  $("#lsort").innerHTML = SORTS[state.view].map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+  $("#lsort").value = SORTS[state.view].some(s => s[0] === saved) ? saved : SORTS[state.view][0][0];
 }
 function sortList(list) {
   const k = $("#lsort").value, by = {
     score: (a, b) => (b.s ?? -1) - (a.s ?? -1),
-    sconto: (a, b) => (b.d?.sconto_zona_pct ?? -99) - (a.d?.sconto_zona_pct ?? -99),
+    sconto: (a, b) => (sconto(b) ?? -99) - (sconto(a) ?? -99),
     nuovi: (a, b) => b.first.localeCompare(a.first),
     ribasso: (a, b) => (b.d?.ribasso_pct ?? 0) - (a.d?.ribasso_pct ?? 0),
     prezzo: (a, b) => a.p - b.p,
@@ -383,8 +436,9 @@ function sortList(list) {
 }
 function renderList(list) {
   const sorted = sortList(list), shown = sorted.slice(0, state.page * PAGE);
-  $("#count").textContent = `${list.length} annunci${state.q ? " a " + cap(state.q) : ""}${onlyFav ? " · preferiti" : ""}`;
-  $("#grid").innerHTML = shown.map(card).join("") || `<div class="empty">Nessun annuncio con questi filtri.</div>`;
+  const what = isAste() ? astaLabel(list.length) : list.length + " annunci";
+  $("#count").textContent = `${what}${state.q ? " a " + cap(state.q) : ""}${onlyFav ? " · preferiti" : ""}`;
+  $("#grid").innerHTML = shown.map(card).join("") || `<div class="empty">${isAste() ? "Nessuna asta con questi filtri." : "Nessun annuncio con questi filtri."}</div>`;
   $("#more").hidden = shown.length >= sorted.length;
   $("#grid").querySelectorAll(".l-card").forEach(el => el.onclick = e => {
     if (e.target.dataset.fav) { toggleFav(e.target.dataset.fav); e.stopPropagation(); return; }
@@ -398,7 +452,7 @@ function toggleFav(uid) {
   if ($("#drawer").classList.contains("open")) openDetail(uid, true);
 }
 
-/* ── Dettaglio ───────────────────────────── */
+/* ── Dettaglio ── */
 function priceChart(h, w = 520, ht = 140) {
   if (!h || h.length < 2) return `<div class="note">Nessuna variazione di prezzo registrata${h && h[0] ? ` dal ${new Date(h[0][0]).toLocaleDateString("it-IT")}` : ""}.</div>`;
   const pts = [...h, [DATA.generato, h.at(-1)[1]]];
@@ -416,35 +470,50 @@ function priceChart(h, w = 520, ht = 140) {
 }
 const LABELS = { prezzo_zona: ["Prezzo vs quartiere", 45], omi: ["Vs quotazioni OMI", 15], ribassi: ["Ribassi di prezzo", 20], tempo: ["Tempo sul mercato", 10], motivato: ["Venditore motivato", 10] };
 
+function scoreSection(l, d, f) {
+  if (l.asta) {
+    return `<div class="card"><h3>Asta giudiziaria</h3><div class="note">
+      ${d.ref_ppsqm ? `La base d'asta è di <b>${fmtN(ppsqm(l))} €/m²</b>, il <b>${Math.abs(d.sconto_zona_pct)}% ${d.sconto_zona_pct >= 0 ? "sotto" : "sopra"}</b> la mediana dei prezzi richiesti in zona (${fmtN(d.ref_ppsqm)} €/m², ${esc(d.ref_scope)}, ${d.n_comps} annunci).` : "Dati di confronto insufficienti per questa zona."}
+      ${d.omi ? `<br>Quotazione OMI zona ${esc(d.omi.zona)}: ${fmtN(d.omi.min)}–${fmtN(d.omi.max)} €/m².` : ""}</div>
+      <div class="note" style="margin-top:8px"><b>Prima di partecipare verifica</b> nell'avviso di vendita e nella perizia:</div>
+      <ul class="checklist"><li>data dell'asta, cauzione e rilancio minimo</li><li>se l'immobile è libero o occupato</li><li>difformità edilizie e spese condominiali arretrate</li><li>tempi del decreto di trasferimento e della liberazione</li></ul></div>
+      <div class="offer a"><div class="fact"><div class="l">Base d'asta</div><div class="v num">${fmtE(l.p)}</div></div>
+      <div class="fact"><div class="l">Valore a prezzi di mercato (mediana × m²)</div><div class="v num">${fmtE(d.prezzo_riferimento)}</div></div></div>`;
+  }
+  return `<div class="card"><h3>Perché questo punteggio</h3><div class="bars">
+      ${Object.entries(LABELS).map(([k, [lab, max]]) => d.punti && k in d.punti ? `<div class="row"><span>${lab}</span><div class="track"><div class="fill" style="width:${100 * d.punti[k] / max}%"></div></div><span class="num" style="text-align:right">${d.punti[k]}/${max}</span></div>` : "").join("")}
+    </div><div class="note" style="margin-top:8px">
+      ${d.ref_ppsqm ? `Mediana di confronto: <b>${fmtN(d.ref_ppsqm)} €/m²</b> (${esc(d.ref_scope)}, ${d.n_comps} annunci). Questo è <b>${Math.abs(d.sconto_zona_pct)}% ${d.sconto_zona_pct >= 0 ? "sotto" : "sopra"}</b>.` : "Dati di confronto insufficienti."}
+      ${d.ristrutturare ? " Da ristrutturare: lo sconto atteso per i lavori (circa 15%) è già tolto dal punteggio." : ""}
+      ${d.omi ? `<br>Quotazione OMI zona ${esc(d.omi.zona)}: ${fmtN(d.omi.min)}–${fmtN(d.omi.max)} €/m².` : ""}
+      ${f.rischio && f.rischio.length ? `<br><b style="color:var(--danger)">Attenzione:</b> ${esc(f.rischio.join(", "))}. Il prezzo basso potrebbe dipendere da questo, quindi il punteggio è ridotto.` : ""}
+      <br>Visto per la prima volta il ${new Date(l.first).toLocaleDateString("it-IT")} (${d.giorni ?? daysAgo(l.first, DATA.generato)} giorni fa)${l.att ? "" : `; non più visto dal ${new Date(l.last).toLocaleDateString("it-IT")}`}.
+    </div></div>
+    <div class="offer"><div class="fact"><div class="l">Prezzo di riferimento (mediana × m²)</div><div class="v num">${fmtE(d.prezzo_riferimento)}</div></div>
+    <div class="fact"><div class="l">Prima proposta indicativa</div><div class="v num">${fmtE(d.proposta)}</div></div></div>
+    <div class="note">Stima automatica sui prezzi <i>richiesti</i> degli annunci, non sui rogiti: usala come punto di partenza e verifica sempre con una visita e con le compravendite reali della zona.</div>`;
+}
+
 function openDetail(uid, keepScroll) {
   const l = BY_UID[uid]; if (!l) return;
+  if (!!l.asta !== isAste()) setView(l.asta ? "aste" : "annunci", true);
   const d = l.d || {}, f = d.flags || {};
-  const comps = DATA.listings.filter(c => c.uid !== uid && c.att && !c.dup && c.q && c.q === l.q && c.mq && l.mq && c.mq >= l.mq * .7 && c.mq <= l.mq * 1.4)
+  const comps = DATA.listings.filter(c => c.uid !== uid && c.att && !c.dup && !c.asta && c.q && c.q === l.q && c.mq && l.mq && c.mq >= l.mq * .7 && c.mq <= l.mq * 1.4)
     .sort((a, b) => Math.abs(a.mq - l.mq) - Math.abs(b.mq - l.mq)).slice(0, 8);
   const dupes = DATA.listings.filter(c => c.dup === uid);
   const fact = (lab, v) => `<div class="fact"><div class="l">${lab}</div><div class="v num">${v}</div></div>`;
-  $("#drawer").innerHTML = `<div class="d-head"><div class="sc num" style="background:${scol(l.s)}">${l.s == null ? "–" : Math.round(l.s)}</div>
+  $("#drawer").innerHTML = `<div class="d-head">${scoreBox(l)}
       <div style="flex:1;min-width:0"><h2>${esc(l.t || l.addr || "Annuncio")}</h2><div class="l-q">${esc(cap(l.q) || "quartiere n.d.")}${l.addr && l.addr !== l.t ? " · " + esc(l.addr) : ""}</div></div>
       <button class="star ${favs.has(uid) ? "on" : ""}" id="d-fav" title="Preferito">★</button><button class="btn" id="d-close" aria-label="Chiudi">✕</button></div>
     <div class="d-body">
-      <div class="l-badges">${badges(l)}</div>
+      <div class="l-badges">${l.asta ? `<span class="badge a">asta giudiziaria</span>` : ""}${badges(l)}</div>
       <div class="facts">
-        ${fact("Prezzo", fmtE(l.p))}${fact("€/m²", fmtN(ppsqm(l)))}${fact("Superficie", fmtN(l.mq) + " m²")}
+        ${fact(l.asta ? "Base d'asta" : "Prezzo", fmtE(l.p))}${fact("€/m²", fmtN(ppsqm(l)))}${fact("Superficie", fmtN(l.mq) + " m²")}
         ${fact("Locali · bagni", (l.loc ?? "—") + " · " + (l.bagni ?? "—"))}${fact("Piano", esc(l.piano ?? "—") + (l.asc === 1 ? " · ascensore" : l.asc === 0 ? " · no ascensore" : ""))}${fact("Stato", esc(l.stato || "—"))}
       </div>
-      <div class="card"><h3>Perché questo punteggio</h3><div class="bars">
-        ${Object.entries(LABELS).map(([k, [lab, max]]) => d.punti && k in d.punti ? `<div class="row"><span>${lab}</span><div class="track"><div class="fill" style="width:${100 * d.punti[k] / max}%"></div></div><span class="num" style="text-align:right">${d.punti[k]}/${max}</span></div>` : "").join("")}
-      </div><div class="note" style="margin-top:8px">
-        ${d.ref_ppsqm ? `Mediana di confronto: <b>${fmtN(d.ref_ppsqm)} €/m²</b> (${esc(d.ref_scope)}, ${d.n_comps} annunci). Questo è <b>${Math.abs(d.sconto_zona_pct)}% ${d.sconto_zona_pct >= 0 ? "sotto" : "sopra"}</b>.` : "Dati di confronto insufficienti."}
-        ${d.ristrutturare ? " Da ristrutturare: lo sconto atteso per i lavori (circa 15%) è già tolto dal punteggio." : ""}
-        ${d.omi ? `<br>Quotazione OMI zona ${esc(d.omi.zona)}: ${fmtN(d.omi.min)}–${fmtN(d.omi.max)} €/m².` : ""}
-        ${f.rischio && f.rischio.length ? `<br><b style="color:var(--danger)">Attenzione:</b> ${esc(f.rischio.join(", "))}. Il prezzo basso potrebbe dipendere da questo, quindi il punteggio è ridotto.` : ""}
-        <br>Visto per la prima volta il ${new Date(l.first).toLocaleDateString("it-IT")} (${d.giorni ?? daysAgo(l.first, DATA.generato)} giorni fa)${l.att ? "" : `; non più visto dal ${new Date(l.last).toLocaleDateString("it-IT")}`}.
-      </div></div>
-      <div class="offer">${fact("Prezzo di riferimento (mediana × m²)", fmtE(d.prezzo_riferimento))}${fact("Prima proposta indicativa", fmtE(d.proposta))}</div>
-      <div class="note">Stima automatica sui prezzi <i>richiesti</i> degli annunci, non sui rogiti: usala come punto di partenza e verifica sempre con una visita e con le compravendite reali della zona.</div>
-      <div><h3 style="font-size:13px;color:var(--muted);margin:0 0 6px">STORICO PREZZO</h3>${priceChart(l.h)}</div>
-      ${comps.length ? `<div><h3 style="font-size:13px;color:var(--muted);margin:0 0 6px">ANNUNCI SIMILI NEL QUARTIERE</h3><table class="comps"><thead><tr><th>m²</th><th>Prezzo</th><th>€/m²</th><th>⭐</th></tr></thead><tbody>
+      ${scoreSection(l, d, f)}
+      ${l.asta ? "" : `<div><h3 style="font-size:13px;color:var(--muted);margin:0 0 6px">STORICO PREZZO</h3>${priceChart(l.h)}</div>`}
+      ${comps.length ? `<div><h3 style="font-size:13px;color:var(--muted);margin:0 0 6px">ANNUNCI SIMILI NEL QUARTIERE${l.asta ? " (VENDITE NORMALI)" : ""}</h3><table class="comps"><thead><tr><th>m²</th><th>Prezzo</th><th>€/m²</th><th>⭐</th></tr></thead><tbody>
         ${comps.map(c => `<tr data-uid="${esc(c.uid)}"><td class="num">${fmtN(c.mq)}</td><td class="num">${fmtE(c.p)}</td><td class="num">${fmtN(ppsqm(c))}</td><td class="num">${c.s == null ? "–" : Math.round(c.s)}</td></tr>`).join("")}</tbody></table></div>` : ""}
       ${dupes.length ? `<div class="note">Lo stesso immobile sembra pubblicato anche su: ${dupes.map(x => x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.src)}</a> (${fmtE(x.p)})` : `${esc(x.src)} (${fmtE(x.p)})`).join(", ")}</div>` : ""}
       ${l.desc ? `<div class="desc">${esc(l.desc)}</div>` : ""}
@@ -463,17 +532,31 @@ function openDetail(uid, keepScroll) {
 }
 function closeDetail() {
   $("#drawer").classList.remove("open"); $("#shade").classList.remove("open"); $("#drawer").setAttribute("aria-hidden", "true");
-  setHash(state.q ? "q=" + encodeURIComponent(state.q) : "");
+  setHash(viewHash());
 }
+function viewHash() { return state.q ? (isAste() ? "aste&" : "") + "q=" + encodeURIComponent(state.q) : (isAste() ? "aste" : ""); }
 function setHash(h) { try { history.replaceState(null, "", h ? "#" + h : location.pathname + location.search); } catch {} }
 
-/* ── Avvio ───────────────────────────────── */
+/* ── Sezioni Annunci / Aste ── */
+function setView(v, silent) {
+  state.view = v; state.page = 1;
+  if (state.q && !DATA.listings.some(l => l.q === state.q && inView(l) && l.att && !l.dup)) state.q = null;
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.view === v));
+  $("#asteNote").hidden = !isAste();
+  $("#layout").classList.toggle("aste", isAste());
+  $("#f-s-wrap").hidden = isAste();
+  $("#f-drop-wrap").hidden = isAste();
+  $("#qsort").options[1].text = isAste() ? "Sconto" : "Occasioni";
+  setupSort(); renderLegend();
+  if (!silent) setHash(viewHash());
+  renderAll(true);
+}
 function renderAll(refit) {
   const list = filtered();
   renderQuartieri(); renderSummary(list); renderMap(list, refit); renderList(list);
 }
 function saveFilters() {
-  const ids = ["f-pmax", "f-mq", "f-loc", "f-s", "f-src", "f-drop", "f-new", "f-risk", "f-asta", "f-off", "lsort", "qsort"];
+  const ids = ["f-pmax", "f-mq", "f-loc", "f-s", "f-src", "f-drop", "f-new", "f-risk", "f-off", "qsort"];
   store.set("radar-filters", Object.fromEntries(ids.map(id => { const el = $("#" + id); return [id, el.type === "checkbox" ? el.checked : el.value]; })));
 }
 function restoreFilters() {
@@ -486,28 +569,38 @@ async function main() {
   catch (e) { $("#meta").textContent = "Dati non disponibili"; $("#grid").innerHTML = `<div class="empty">Non trovo i dati (data.json). Verranno creati dalla prima esecuzione automatica.</div>`; return; }
   DATA.listings.forEach(l => BY_UID[l.uid] = l);
   $("#demo").hidden = !DATA.demo;
-  const att = DATA.listings.filter(l => l.att && !l.dup).length;
-  $("#meta").textContent = `Aggiornato il ${new Date(DATA.generato).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" })} · ${att} annunci attivi · fonti: ${DATA.fonti.join(", ")}`;
+  const live = DATA.listings.filter(l => l.att && !l.dup);
+  const nA = live.filter(l => !l.asta).length, nAste = live.filter(l => l.asta).length;
+  $("#c-annunci").textContent = nA; $("#c-aste").textContent = nAste;
+  $("#meta").textContent = `Aggiornato il ${new Date(DATA.generato).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" })} · fonti: ${DATA.fonti.join(", ")}`;
   $("#f-src").innerHTML += DATA.fonti.map(s => `<option>${esc(s)}</option>`).join("");
-  $("#legend").innerHTML = [["≥ 80 ottimo", 4], ["65–80 buono", 3], ["45–65 interessante", 2], ["25–45 nella media", 1], ["< 25", 0]]
-    .map(([t, i]) => `<span><i style="background:${COLORS[i]}"></i>${t}</span>`).join("") + `<span>· tocca un punto per i dettagli</span>`;
   restoreFilters();
   initMap();
   const h = decodeURIComponent(location.hash.slice(1));
-  if (h.startsWith("q=") && DATA.quartieri[h.slice(2)]) state.q = h.slice(2);
-  renderAll(true);
+  let view = h.startsWith("aste") ? "aste" : "annunci";
+  if (BY_UID[h]) view = BY_UID[h].asta ? "aste" : "annunci";
+  const qm = h.match(/q=(.+)$/);
+  if (qm) state.q = qm[1];
+  setView(view, true);
   if (h && BY_UID[h]) openDetail(h);
   document.querySelectorAll("#filters input, #filters select").forEach(el => el.addEventListener("input", () => {
     $("#f-s-v").textContent = $("#f-s").value; state.page = 1; saveFilters(); renderAll(false);
   }));
   $("#f-reset").onclick = () => { $("#filters").querySelectorAll("input").forEach(el => el.type === "checkbox" ? el.checked = false : el.value = el.type === "range" ? 0 : "");
     $("#f-loc").value = "0"; $("#f-src").value = ""; $("#f-s-v").textContent = "0"; saveFilters(); renderAll(false); };
-  $("#lsort").onchange = () => { state.page = 1; saveFilters(); renderList(filtered()); };
+  $("#lsort").onchange = () => { state.page = 1; store.set("radar-sort-" + state.view, $("#lsort").value); renderList(filtered()); };
   $("#qsort").onchange = () => { saveFilters(); renderQuartieri(); };
   $("#qsearch").oninput = renderQuartieri;
   $("#more").onclick = () => { state.page++; renderList(filtered()); };
   $("#shade").onclick = closeDetail;
+  document.querySelectorAll(".tab").forEach(t => t.onclick = () => { if (t.dataset.view !== state.view) setView(t.dataset.view); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetail(); });
+  window.addEventListener("hashchange", () => {  // link "#aste" o "#codice-annuncio" aperti con la pagina già caricata
+    const h2 = decodeURIComponent(location.hash.slice(1));
+    if (BY_UID[h2]) openDetail(h2);
+    else if (h2 === "aste" && !isAste()) setView("aste", true);
+    else if (h2 === "" && isAste()) setView("annunci", true);
+  });
   $("#favBtn").onclick = () => { onlyFav = !onlyFav; $("#favBtn").textContent = onlyFav ? "★ Solo preferiti" : "☆ Preferiti"; $("#favBtn").classList.toggle("primary", onlyFav); state.page = 1; renderAll(true); };
 }
 main();
