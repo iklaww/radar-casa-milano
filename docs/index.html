@@ -94,7 +94,11 @@ main{padding:16px 24px 40px;min-width:0;display:flex;flex-direction:column;gap:1
 .mapctl{position:absolute;top:84px;left:10px;z-index:600}
 .mapctl button{width:34px;height:34px;border:2px solid rgba(0,0,0,.2);border-radius:6px;background:#fff;display:grid;place-items:center;cursor:pointer;background-clip:padding-box}
 .legend{position:absolute;left:12px;bottom:12px;z-index:600;display:flex;gap:8px;flex-wrap:wrap;align-items:center;max-width:calc(100% - 24px)}
-.legend .box{display:flex;align-items:center;gap:10px;background:#fff;border-radius:10px;padding:8px 12px;font-size:12px;color:#4a4740;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+.legend .box{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.94);border-radius:9px;padding:6px 10px;font-size:12px;color:#4a4740;box-shadow:0 1px 6px rgba(0,0,0,.12)}
+.legend .short{display:none} .legend .hint{color:var(--muted)}
+.legend .box > span{white-space:nowrap}
+.leaflet-container .leaflet-control-attribution{font-size:9px;line-height:1.4;padding:0 5px;background:rgba(255,255,255,.55);color:#8a867d}
+.leaflet-container .leaflet-control-attribution a{color:#8a867d;text-decoration:none}
 .legend label{font-weight:600;color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:6px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin-right:4px}
 .pin{display:inline-block;transform:translate(-50%,-50%);border-radius:99px;padding:5px 9px;font:700 12px/1.1 Inter,sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.2);color:#fff;cursor:pointer}
@@ -192,14 +196,22 @@ svg text{font-family:inherit}
   #qlist{flex-direction:row;overflow-x:auto;gap:6px;padding:0 14px}
   .qi{min-width:auto;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;height:36px;border-radius:99px;border-color:var(--line);background:#fff}
   .qi .sub,.qi .tr,.qi .v{display:none}
-  .mapwrap{order:1;height:300px;border-radius:0;border:0}
-  .mtools{order:2;padding:12px 14px 0}
-  .summary{order:4;margin:0 14px;padding:12px 14px;gap:8px 18px}
-  .summary .div{display:none}
-  .charts{order:5;grid-template-columns:1fr;margin:0 14px}
-  .listhead{order:6;margin:4px 14px 0}
-  .grid{order:7;margin:0 14px;grid-template-columns:1fr}
-  .more{order:8;margin-bottom:24px}
+  .layout{gap:18px;padding-bottom:28px}
+  #qlist{gap:8px;padding:0 16px;scrollbar-width:none} #qlist::-webkit-scrollbar{display:none}
+  .mapwrap{order:1;height:320px;border-radius:0;border:0}
+  .mtools{order:2;padding:0 16px}
+  .summary{order:4;margin:0 16px;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 16px}
+  .summary > div:first-child{grid-column:1/-1}
+  .summary .div,.summary .spacer{display:none}
+  .summary #chartsBtn{grid-column:1/-1;justify-self:start;padding:0}
+  .charts{order:5;grid-template-columns:minmax(0,1fr);margin:0 16px}
+  .listhead{order:6;margin:6px 16px 0;gap:10px}
+  .grid{order:7;margin:0 16px;grid-template-columns:minmax(0,1fr);gap:12px}
+  .l-card{min-width:0}
+  .more{order:8}
+  .legend{left:8px;bottom:18px;gap:6px}
+  .legend .box{padding:4px 8px;font-size:11px;gap:8px}
+  .legend .full,.legend .hint,.legend .lines{display:none} .legend .short{display:inline}
   .kpis{grid-template-columns:repeat(2,1fr)} .bars .row{grid-template-columns:120px 1fr 44px}
   .f-open{display:inline-flex;align-items:center;height:44px}
   .filters{position:fixed;left:0;right:0;bottom:0;z-index:1500;margin:0;border-radius:18px 18px 0 0;max-height:82vh;overflow:auto;background:#fff;
@@ -477,6 +489,7 @@ function initMap() {
   addBaseMap();
   layer = L.layerGroup().addTo(map);
   map.on("click", () => map.scrollWheelZoom.enable());
+  map.attributionControl.setPrefix(false);   // i crediti restano (obbligatori), ma piccoli e grigi: vedi CSS
   map.on("moveend", () => { if (!programmatic) $("#areaBtn").hidden = false; });
   map.on("zoomend", () => {   // superata la soglia: ridisegna pallini ↔ prezzi
     const z = map.getZoom() >= ZOOM_PREZZI;
@@ -565,13 +578,14 @@ function renderFallbackMap(pts) {
   $("#map").querySelectorAll("[data-l]").forEach(c => c.onclick = () => openDetail(c.dataset.uid));
 }
 function renderLegend() {
-  const items = isAste() ? [["sconto ≥ 35%", 2], ["20–35%", 1], ["meno del 20%", 0]] : [["occasione ≥ " + DATA.soglia, 2], ["interessante 45–" + DATA.soglia, 1], ["nella media", 0]];
-
+  const items = isAste()
+    ? [["sconto ≥ 35%", "≥ 35%", 2], ["20–35%", "20–35%", 1], ["meno del 20%", "< 20%", 0]]
+    : [["occasione ≥ " + DATA.soglia, "occasione", 2], ["interessante 45–" + DATA.soglia, "interessante", 1], ["nella media", "media", 0]];
   const hasMetro = METRO && (METRO.stazioni || []).length;
   const lines = hasMetro ? Object.keys(METRO.linee).filter(k => METRO.stazioni.some(s => (s.l || []).includes(k))) : [];
   $("#legend").innerHTML = (hasMetro ? `<div class="box"><label><input type="checkbox" id="metroChk" ${store.get("radar-metro", true) ? "checked" : ""} style="accent-color:var(--accent);margin:0">Metro</label>
-      ${lines.map(k => `<span class="metro-chip" style="background:${lineColor(k)}">${esc(k)}</span>`).join("")}</div>` : "")
-    + `<div class="box">${items.map(([t, i]) => `<span><i style="background:${DOT_COLOR[i]}"></i>${t}</span>`).join("")}<span style="color:var(--muted)">· ingrandisci per vedere i prezzi</span></div>`;
+      <span class="lines">${lines.map(k => `<span class="metro-chip" style="background:${lineColor(k)}">${esc(k)}</span>`).join("")}</span></div>` : "")
+    + `<div class="box">${items.map(([t, short, i]) => `<span title="${esc(t)}"><i style="background:${DOT_COLOR[i]}"></i><span class="full">${t}</span><span class="short">${short}</span></span>`).join("")}<span class="hint">· ingrandisci per vedere i prezzi</span></div>`;
   if ($("#metroChk")) $("#metroChk").onchange = e => setMetro(e.target.checked);
 }
 function toggleFullMap() {
