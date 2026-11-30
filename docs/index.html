@@ -6,6 +6,10 @@
 <title>Radar Casa Milano</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<!-- mappa in stile "Liberty" di OpenFreeMap (gratuita, senza chiavi): MapLibre disegna le mappe vettoriali dentro Leaflet -->
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin=""></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js" crossorigin=""></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <style>
@@ -464,10 +468,7 @@ let lastList = [], lastZoomed = null;
 function initMap() {
   if (!window.L) return;
   map = L.map("map", { zoomControl: true, scrollWheelZoom: false }).setView([45.4642, 9.19], 12);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-  }).addTo(map);
+  addBaseMap();
   layer = L.layerGroup().addTo(map);
   map.on("click", () => map.scrollWheelZoom.enable());
   map.on("moveend", () => { if (!programmatic) $("#areaBtn").hidden = false; });
@@ -475,6 +476,23 @@ function initMap() {
     const z = map.getZoom() >= ZOOM_PREZZI;
     if (z !== lastZoomed) renderMap(lastList, false);
   });
+}
+/* Sfondo: OpenFreeMap "Liberty" (stile simile a Google Maps). Se non si carica entro 8 secondi,
+   o il browser non supporta le mappe vettoriali, torna alla mappa classica di OpenStreetMap. */
+function addBaseMap() {
+  const raster = () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  });
+  if (!L.maplibreGL || !window.maplibregl || (maplibregl.supported && !maplibregl.supported())) { raster().addTo(map); return; }
+  let gl, loaded = false;
+  try {
+    gl = L.maplibreGL({
+      style: "https://tiles.openfreemap.org/styles/liberty",
+      attribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+    }).addTo(map);
+    gl.getMaplibreMap().once("load", () => { loaded = true; });
+  } catch (e) { if (gl) map.removeLayer(gl); raster().addTo(map); return; }
+  setTimeout(() => { if (!loaded) { map.removeLayer(gl); raster().addTo(map); } }, 8000);
 }
 const lineColor = ln => (METRO && METRO.linee && METRO.linee[ln]) || "#555";
 function initMetro() {
