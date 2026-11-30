@@ -137,7 +137,9 @@ def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
                 lines.append(f"{i}. {link}\n   {e(r['quartiere'] or '')} · {fmt_eur(r['price'])} · ⭐ {r['score']:.0f}")
             if dash:
                 lines += ["", f'<a href="{e(dash)}">Apri la dashboard</a>']
-            sent += send("\n".join(lines))
+                        if send("\n".join(lines)):
+                sent += 1
+                con.execute("INSERT OR IGNORE INTO notified (uid, kind, key, date) VALUES ('*','riepilogo',?,?)", (day, day))
     if first_run and changes:
         log("Primo avvio: non invio un messaggio per ogni annuncio, solo il riepilogo")
     return sent
