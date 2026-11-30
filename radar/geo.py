@@ -95,16 +95,17 @@ def load_kml_areas(path) -> Areas:
     tree = ET.parse(path)
     ns = {"k": tree.getroot().tag.split("}")[0].strip("{")} if "}" in tree.getroot().tag else {}
     q = (lambda t: f"k:{t}") if ns else (lambda t: t)
+    pre = ("{%s}" % ns["k"]) if ns else ""
     out = []
-    for pm in tree.getroot().iter(("{%s}" % ns["k"] if ns else "") + "Placemark"):
+    for pm in tree.getroot().iter(pre + "Placemark"):
         name_el = pm.find(q("name"), ns)
         name = (name_el.text or "").strip() if name_el is not None else ""
         m = re.search(r"\b([A-Z]\d{1,2})\b", name)
         zona = m.group(1) if m else name
         polys = []
-        for poly in pm.iter(("{%s}" % ns["k"] if ns else "") + "Polygon"):
+        for poly in pm.iter(pre + "Polygon"):
             rings = []
-            for coords in poly.iter(("{%s}" % ns["k"] if ns else "") + "coordinates"):
+            for coords in poly.iter(pre + "coordinates"):
                 ring = [tuple(map(float, c.split(",")[:2])) for c in coords.text.split()]
                 rings.append(ring)
             if rings:
@@ -141,31 +142,79 @@ def load_omi_zones() -> Areas | None:
     return Areas(areas)
 
 
-# ── Geocoding ─────────────────────────────────────────────────
-def _clean_address(text: str) -> str | None:
+# ── Dall'indirizzo dell'annuncio alle ricerche su OpenStreetMap ──
+_TYPE_WORDS = (r"(?:monolocale|bilocale|trilocale|quadrilocale|pentalocale|plurilocale|appartamento|attico|"
+               r"mansarda|loft|villa|villetta|villa a schiera|casa indipendente|casa semindipendente|"
+               r"terratetto|rustico|open space|duplex|stanza|camera|in vendita|vendita|in|a)")
+_STREET = (r"(?:via|viale|v\.le|corso|c\.so|piazza|p\.za|p\.zza|piazzale|p\.le|largo|vicolo|alzaia|ripa|"
+           r"strada|bastioni|galleria|foro|passaggio|vico|corte|cascina|ponte|lungo|rotonda|scalo)")
+_SKIP = {"milano", "mi", "milano (mi)", "italia", ""}
+
+
+def address_queries(text: str | None) -> list[str]:
+    """'Trilocale in Via Rembrandt, 63, Bande Nere - Gambara, Milano' ->
+    ['Via Rembrandt 63, Milano', 'Via Rembrandt, Milano', 'Bande Nere, Milano', 'Gambara, Milano']"""
     if not text:
-        return None
-    t = re.sub(r"(?i)\b(monolocale|bilocale|trilocale|quadrilocale|pentalocale|appartamento|attico|loft|villa|"
-               r"casa indipendente|in vendita|vendita)\b", " ", text)
-    t = re.sub(r"\s+", " ", t).strip(" ,-|")
-    if not re.search(r"(?i)\b(via|viale|corso|piazza|piazzale|largo|vicolo|alzaia|ripa|strada|bastioni|"
-                     r"galleria|foro|porta|v\.le|p\.za|c\.so)\b", t):
-        return t if len(t) > 3 else None
-    return t
+        return []
+    t = re.sub(r"\.\.\.|…", "", text)
+    t = re.sub(r"\((?:MI|Milano)\)", "", t, flags=re.I)
+    parts = [p.strip(" .-|") for p in t.split(",")]
+    if parts:
+        parts[0] = re.sub(rf"^(?:{_TYPE_WORDS}\b\s*)+", "", parts[0], flags=re.I).strip()
+    parts = [p for p in parts if p.lower() not in _SKIP and not p.lower().startswith("milan")]
+
+    street = number = None
+    zones: list[str] = []
+    for p in parts:
+        if street is None and re.match(rf"{_STREET}\b", p, re.I):
+            p = re.sub(r"\s+s\.?\s?n\.?\s?c?\.?$", "", p, flags=re.I)  # "Via Busseto s.n.c"
+            m = re.match(r"(.+?)\s+(\d+[a-zA-Z]?)(?:/\w+)?$", p)
+            street, number = (m.group(1), m.group(2)) if m else (p, None)
+            continue
+        if street and number is None and re.fullmatch(r"\d+[a-zA-Z]?(?:/\w+)?", p):
+            number = re.match(r"\d+[a-zA-Z]?", p).group(0)
+            continue
+        if re.fullmatch(r"s\.?\s?n\.?\s?c?\.?|snc|sn", p, re.I) or len(p) < 3:
+            continue
+        zones.append(p)
+
+    # Nessuna via riconosciuta (es. Casa.it "Pomponio Leto"): la prima parte è il nome della via
+    if street is None and zones:
+        first = zones.pop(0)
+        m = re.match(r"(.+?)\s+(\d+[a-zA-Z]?)$", first)
+        street, number = (m.group(1), m.group(2)) if m else (first, None)
+
+    queries: list[str] = []
+    if street:
+        variants = [street]
+        no_priv = re.sub(r"\b(?:privata|priv\.)\s+", "", street, flags=re.I)
+        if no_priv != street:
+            variants.append(no_priv)
+        for v in variants:
+            if number:
+                queries.append(f"{v} {number}, Milano")
+            queries.append(f"{v}, Milano")
+    for z in zones:  # ultima possibilità: il centro della zona indicata dal portale
+        for piece in re.split(r"\s+-\s+|-(?=[A-Z])", z):
+            piece = piece.strip()
+            if len(piece) >= 3 and piece.lower() not in _SKIP:
+                queries.append(f"{piece}, Milano")
+    seen, out = set(), []
+    for q in queries:
+        if q.lower() not in seen:
+            seen.add(q.lower())
+            out.append(q)
+    return out[:6]
 
 
-def geocode(con, cfg: dict, text: str, budget: list[int]) -> tuple[float, float] | None:
-    query = _clean_address(text)
-    if not query:
-        return None
-    if "milano" not in query.lower():
-        query += ", Milano"
+def _nominatim(con, cfg: dict, query: str, budget: list[int]):
+    """Una ricerca su OpenStreetMap, con cache. Ritorna (lat, lon), None se non trovato, 'skip' se finito il budget."""
     key = norm_text(query)
     hit = con.execute("SELECT lat, lon FROM geocache WHERE query=?", (key,)).fetchone()
     if hit:
         return (hit["lat"], hit["lon"]) if hit["lat"] is not None else None
     if budget[0] <= 0:
-        return None
+        return "skip"
     budget[0] -= 1
     params = {"q": query, "format": "json", "limit": "1", "countrycodes": "it",
               "viewbox": f"{BBOX[0]},{BBOX[3]},{BBOX[2]},{BBOX[1]}", "bounded": "1"}
@@ -177,7 +226,7 @@ def geocode(con, cfg: dict, text: str, budget: list[int]) -> tuple[float, float]
         res = http_json(f"{NOMINATIM}?{urllib.parse.urlencode(params)}", timeout=20)
     except RuntimeError as exc:
         log("Geocoding non riuscito:", exc)
-        return None
+        return "skip"  # errore temporaneo: non salvare in cache, riprova domani
     lat = lon = None
     if res:
         lat, lon = float(res[0]["lat"]), float(res[0]["lon"])
@@ -185,6 +234,19 @@ def geocode(con, cfg: dict, text: str, budget: list[int]) -> tuple[float, float]
             lat = lon = None
     con.execute("INSERT OR REPLACE INTO geocache (query, lat, lon) VALUES (?,?,?)", (key, lat, lon))
     return (lat, lon) if lat is not None else None
+
+
+def geocode(con, cfg: dict, text: str, budget: list[int], stats: dict | None = None):
+    """Prova le ricerche dalla più precisa (via e civico) alla più generica (zona)."""
+    for i, query in enumerate(address_queries(text)):
+        found = _nominatim(con, cfg, query, budget)
+        if found == "skip":
+            return None
+        if found:
+            if stats is not None:
+                stats["civico" if i == 0 and re.search(r"\d", query) else "via/zona"] += 1
+            return found
+    return None
 
 
 def haversine_m(lat1, lon1, lat2, lon2) -> float:
@@ -200,16 +262,20 @@ def enrich_locations(con, cfg: dict) -> None:
     quartieri = load_quartieri(cfg)
     omi = load_omi_zones()
     budget = [int(cfg.get("geo", {}).get("max_geocoding", 150))]
+    stats = {"civico": 0, "via/zona": 0, "non trovati": 0}
     rows = con.execute("SELECT * FROM listings WHERE active=1").fetchall()
     for r in rows:
         lat, lon = r["lat"], r["lon"]
         if not in_milano(lat, lon):
             lat = lon = None
-            for text in (r["address"], r["title"]):
-                found = geocode(con, cfg, text, budget) if text else None
+            for text in dict.fromkeys(t for t in (r["address"], r["title"]) if t):
+                found = geocode(con, cfg, text, budget, stats)
                 if found:
                     lat, lon = found
                     break
+            else:
+                if budget[0] > 0:
+                    stats["non trovati"] += 1
         q = quartieri.find(lat, lon) if quartieri else None
         q = q or (r["quartiere_fonte"].strip().upper() if r["quartiere_fonte"] else None)
         z = omi.find(lat, lon) if omi else None
@@ -222,6 +288,8 @@ def enrich_locations(con, cfg: dict) -> None:
         best = min(known, key=lambda k: haversine_m(r["lat"], r["lon"], k["lat"], k["lon"]), default=None)
         if best and haversine_m(r["lat"], r["lon"], best["lat"], best["lon"]) < 400:
             con.execute("UPDATE listings SET quartiere=? WHERE uid=?", (best["quartiere"], r["uid"]))
+    log(f"Posizioni trovate: {stats['civico']} al civico, {stats['via/zona']} per via o zona, "
+        f"{stats['non trovati']} non trovate")
     if budget[0] <= 0:
         log("Geocoding: limite giornaliero raggiunto, il resto domani")
 
