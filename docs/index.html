@@ -90,6 +90,11 @@ main{padding:16px 20px 40px;min-width:0}
 .d-head{position:sticky;top:0;background:var(--panel);padding:14px 18px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start;z-index:2}
 .d-head h2{font-size:18px;margin:0;line-height:1.3}
 .d-body{padding:16px 18px 40px;display:flex;flex-direction:column;gap:16px}
+.photo{position:relative;margin:-16px -18px 0;background:var(--soft);aspect-ratio:4/3;overflow:hidden}
+.photo img{width:100%;height:100%;object-fit:cover;display:block}
+.photo .ph-btn{position:absolute;right:12px;bottom:12px;background:rgba(20,18,14,.78);color:#fff;text-decoration:none;font-size:13px;font-weight:600;padding:8px 12px;border-radius:8px;backdrop-filter:blur(4px)}
+.photo .ph-btn:hover{background:rgba(20,18,14,.92)}
+.photo .ph-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--muted);font-size:13px;padding:20px}
 .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .fact{background:var(--soft);border-radius:9px;padding:8px 10px}
 .fact .l{font-size:11px;color:var(--muted)} .fact .v{font-weight:600;font-size:15px;margin-top:1px}
@@ -470,6 +475,16 @@ function priceChart(h, w = 520, ht = 140) {
 }
 const LABELS = { prezzo_zona: ["Prezzo vs quartiere", 45], omi: ["Vs quotazioni OMI", 15], ribassi: ["Ribassi di prezzo", 20], tempo: ["Tempo sul mercato", 10], motivato: ["Venditore motivato", 10] };
 
+/* Foto: gli avvisi email contengono la foto principale e il numero totale di foto */
+function photoCount(l) { const m = (l.desc || "").match(/Vedi (\d+) foto/i); return m ? +m[1] : null; }
+function photoBlock(l) {
+  const n = photoCount(l);
+  const more = l.url ? `<a class="ph-btn" href="${esc(l.url)}" target="_blank" rel="noopener">${n && n > 1 ? `Vedi tutte le ${n} foto ↗` : "Vedi le foto sull'annuncio ↗"}</a>` : "";
+  if (!l.img) return l.url ? `<div class="photo" style="aspect-ratio:auto;min-height:120px"><div class="ph-empty">L'avviso non conteneva foto.</div>${more}</div>` : "";
+  return `<div class="photo"><img src="${esc(l.img)}" alt="Foto principale dell'annuncio" referrerpolicy="no-referrer" loading="eager"
+    onerror="const box=this.parentNode;this.remove();box.querySelector('.ph-empty').hidden=false"><div class="ph-empty" hidden>Foto non disponibile.</div>${more}</div>`;
+}
+
 function scoreSection(l, d, f) {
   if (l.asta) {
     return `<div class="card"><h3>Asta giudiziaria</h3><div class="note">
@@ -506,6 +521,7 @@ function openDetail(uid, keepScroll) {
       <div style="flex:1;min-width:0"><h2>${esc(l.t || l.addr || "Annuncio")}</h2><div class="l-q">${esc(cap(l.q) || "quartiere n.d.")}${l.addr && l.addr !== l.t ? " · " + esc(l.addr) : ""}</div></div>
       <button class="star ${favs.has(uid) ? "on" : ""}" id="d-fav" title="Preferito">★</button><button class="btn" id="d-close" aria-label="Chiudi">✕</button></div>
     <div class="d-body">
+      ${photoBlock(l)}
       <div class="l-badges">${l.asta ? `<span class="badge a">asta giudiziaria</span>` : ""}${badges(l)}</div>
       <div class="facts">
         ${fact(l.asta ? "Base d'asta" : "Prezzo", fmtE(l.p))}${fact("€/m²", fmtN(ppsqm(l)))}${fact("Superficie", fmtN(l.mq) + " m²")}
