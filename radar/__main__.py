@@ -55,12 +55,12 @@ def run() -> None:
     telegram_sync.sync(con, day)  # prima degli avvisi: niente messaggi per gli annunci appena scartati
     sent = notify.run(con, cfg, day, changes)
     telegram_sync.write_states_json(con)
-    try:
+    site.export(con, cfg, day, values)
+    con.commit()
+    try:  # per ultimo: la dashboard è già pronta anche se OpenStreetMap è lento
         metro.refresh(day)
     except Exception as exc:  # la mappa funziona anche senza metro
         log("Metro: aggiornamento saltato →", exc)
-    site.export(con, cfg, day, values)
-    con.commit()
     n_aste = con.execute("SELECT COUNT(*) FROM listings WHERE active=1 AND is_auction=1").fetchone()[0]
     log(f"Fatto: {sum(s == 'new' for s in changes.values())} nuovi, "
         f"{sum(s == 'price_change' for s in changes.values())} variazioni di prezzo, "

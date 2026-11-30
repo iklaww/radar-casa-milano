@@ -12,12 +12,14 @@ import re
 from .common import ROOT, http_request, log
 
 OUT = ROOT / "docs" / "metro.json"
-ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
+ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+             "https://overpass.kumi.systems/api/interpreter"]
+TIMEOUT = 45  # secondi per server: se non risponde si passa al successivo (al massimo ~2,5 minuti in tutto)
 BBOX = "45.36,9.00,45.60,9.34"  # Milano e primi comuni serviti (Sesto, Assago, Cologno, ...)
 COLORI = {"M1": "#e3001b", "M2": "#2e9e3e", "M3": "#f7b500", "M4": "#0067b1", "M5": "#8a4fa0"}
 
 QUERY = f"""
-[out:json][timeout:120];
+[out:json][timeout:40];
 relation["route"="subway"]({BBOX})->.r;
 .r out body;
 node(r.r)["name"];
@@ -83,10 +85,10 @@ def refresh(day: str, max_age_days: int = 60) -> None:
             pass
     for url in ENDPOINTS:
         try:
-            raw = http_request(url, data={"data": QUERY}, timeout=150, retries=1)
+            raw = http_request(url, data={"data": QUERY}, timeout=TIMEOUT, retries=0)
             data = parse(json.loads(raw.decode("utf-8")))
         except (RuntimeError, ValueError) as exc:
-            log("Metro: download da", url.split("/")[2], "non riuscito", exc)
+            log("Metro:", url.split("/")[2], "non disponibile ora →", str(exc)[-60:])
             continue
         if len(data["stazioni"]) < 50:  # Milano ne ha più di 100: un risultato così piccolo è sospetto
             log(f"Metro: risultato incompleto ({len(data['stazioni'])} stazioni), tengo il file precedente")
@@ -97,3 +99,4 @@ def refresh(day: str, max_age_days: int = 60) -> None:
         per_linea = {k: sum(1 for s in data["stazioni"] if k in s["l"]) for k in sorted(data["linee"])}
         log("Metro: stazioni aggiornate", ", ".join(f"{k} {v}" for k, v in per_linea.items() if v))
         return
+    log("Metro: nessun server disponibile, riprovo alla prossima raccolta")
