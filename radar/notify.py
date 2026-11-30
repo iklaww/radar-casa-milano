@@ -120,7 +120,8 @@ def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
     limit = int(tg.get("max_messaggi", 15))
     sent = sum(1 for _, text in messages[:limit] if send(text))
 
-    if tg.get("riepilogo_giornaliero", True) and _once(con, "*", "riepilogo", day, day):
+       if tg.get("riepilogo_giornaliero", True) and not con.execute(
+            "SELECT 1 FROM notified WHERE uid='*' AND kind='riepilogo' AND key=?", (day,)).fetchone():
         top = [r for r in con.execute(
             "SELECT * FROM listings WHERE active=1 AND dup_of IS NULL AND score IS NOT NULL ORDER BY score DESC LIMIT 60")
             if _matches(r, cfg)][:5]
