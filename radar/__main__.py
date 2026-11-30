@@ -2,12 +2,13 @@
     python -m radar run            raccoglie, calcola, notifica, aggiorna la dashboard
     python -m radar demo           crea dati di ESEMPIO per provare la dashboard
     python -m radar test-telegram  invia un messaggio di prova
+    python -m radar telegram-sync  registra i pulsanti "Segui" / "Scarta" premuti su Telegram
 """
 from __future__ import annotations
 
 import sys
 
-from . import db, geo, notify, omi, score, site
+from . import db, geo, metro, notify, omi, score, site, telegram_sync
 from .common import load_config, log, today
 from .sources import csv_import, email_alerts, idealista
 
@@ -51,7 +52,13 @@ def run() -> None:
     values = omi.load_values()
     score.compute(con, cfg, day, values)
     con.commit()
+    telegram_sync.sync(con, day)  # prima degli avvisi: niente messaggi per gli annunci appena scartati
     sent = notify.run(con, cfg, day, changes)
+    telegram_sync.write_states_json(con)
+    try:
+        metro.refresh(day)
+    except Exception as exc:  # la mappa funziona anche senza metro
+        log("Metro: aggiornamento saltato →", exc)
     site.export(con, cfg, day, values)
     con.commit()
     n_aste = con.execute("SELECT COUNT(*) FROM listings WHERE active=1 AND is_auction=1").fetchone()[0]
@@ -88,8 +95,12 @@ def main(argv: list[str]) -> None:
         run()
     elif cmd == "demo":
         demo()
+    elif cmd == "telegram-sync":
+        con = db.connect()
+        telegram_sync.sync(con, today())
     elif cmd == "test-telegram":
-        ok = notify.send("✅ Radar casa Milano: le notifiche funzionano!")
+        ok = notify.send("✅ Radar casa Milano: le notifiche funzionano!\nProva i pulsanti qui sotto: entro mezz'ora diventano \"✓\".",
+                         telegram_sync.buttons_for("prova:pulsanti"))
         log("Messaggio inviato" if ok else "Invio non riuscito: controlla TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID")
         sys.exit(0 if ok else 1)
     else:

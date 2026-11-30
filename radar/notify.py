@@ -10,19 +10,22 @@ import json
 import os
 
 from .common import http_request, log
+from .telegram_sync import buttons_for, states
 
 
 def fmt_eur(v) -> str:
     return "€ " + f"{int(v):,}".replace(",", ".") if v else "—"
 
 
-def send(text: str) -> bool:
+def send(text: str, buttons: list | None = None) -> bool:
     token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
     if not token or not chat:
         log("Telegram non configurato. Messaggio:\n" + text)
         return False
-    payload = json.dumps({"chat_id": chat, "text": text, "parse_mode": "HTML",
-                          "disable_web_page_preview": False}).encode()
+    msg = {"chat_id": chat, "text": text, "parse_mode": "HTML", "disable_web_page_preview": False}
+    if buttons:
+        msg["reply_markup"] = {"inline_keyboard": buttons}
+    payload = json.dumps(msg).encode()
     try:
         http_request(f"https://api.telegram.org/bot{token}/sendMessage", data=payload,
                      headers={"Content-Type": "application/json"}, method="POST")
@@ -96,7 +99,9 @@ def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
     dash = cfg.get("generale", {}).get("dashboard_url", "")
     if "TUO-UTENTE" in dash:
         dash = ""
-    preferiti = set(tg.get("preferiti", []))
+    user = states(con)  # scelte fatte con i pulsanti Telegram
+    preferiti = set(tg.get("preferiti", [])) | {u for u, st in user.items() if st == "segui"}
+    scartati = {u for u, st in user.items() if st == "scarta"}
     soglia = float(tg.get("soglia_nuovi", 70))
     soglia_rib = float(tg.get("soglia_ribasso_pct", 3))
     first_run = con.execute("SELECT COUNT(*) FROM notified").fetchone()[0] == 0 and \
@@ -105,14 +110,14 @@ def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
 
     for uid, status in changes.items():
         r = con.execute("SELECT * FROM listings WHERE uid=?", (uid,)).fetchone()
-        if r is None or r["score"] is None:
+        if r is None or r["score"] is None or uid in scartati:
             continue
         d = json.loads(r["score_detail"] or "{}")
         watched = uid in preferiti
         if not (watched or _matches(r, cfg)):
             continue
         if status == "new" and r["score"] >= soglia and not first_run and not _already(con, uid, "nuovo", "1"):
-            messages.append((r["score"], _card(r, d, dash, "🏠 Nuova occasione"), (uid, "nuovo", "1")))
+            messages.append((r["score"], _card(r, d, dash, "🏠 Nuova occasione"), (uid, "nuovo", "1"), uid))
         elif status == "price_change":
             hist = con.execute("SELECT price FROM price_history WHERE uid=? ORDER BY date DESC LIMIT 2", (uid,)).fetchall()
             if len(hist) == 2 and hist[0]["price"] < hist[1]["price"]:
@@ -120,19 +125,19 @@ def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
                 key = str(hist[0]["price"])
                 if (pct >= soglia_rib or watched) and not _already(con, uid, "ribasso", key):
                     head = f"📉 Ribasso del {pct:.1f}%" + (" (preferito)" if watched else "")
-                    messages.append((100 + r["score"], _card(r, d, dash, head), (uid, "ribasso", key)))
+                    messages.append((100 + r["score"], _card(r, d, dash, head), (uid, "ribasso", key), uid))
 
     messages.sort(key=lambda m: -m[0])
     sent = 0
-    for _, text, mark in messages[:int(tg.get("max_messaggi", 15))]:
-        if send(text):  # segna come inviato solo se Telegram l'ha ricevuto
+    for _, text, mark, uid in messages[:int(tg.get("max_messaggi", 15))]:
+        if send(text, buttons_for(uid)):  # segna come inviato solo se Telegram l'ha ricevuto
             _mark(con, *mark, day)
             sent += 1
 
     if tg.get("riepilogo_giornaliero", True) and not _already(con, "*", "riepilogo", day):
         top = [r for r in con.execute(
             "SELECT * FROM listings WHERE active=1 AND dup_of IS NULL AND score IS NOT NULL ORDER BY score DESC LIMIT 80")
-            if _matches(r, cfg)][:5]
+            if _matches(r, cfg) and r["uid"] not in scartati][:5]
         if top:
             e = html.escape
             n_new = sum(1 for s in changes.values() if s == "new")
@@ -149,7 +154,8 @@ def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
                 lines += ["", f'<a href="{e(dash)}">Apri la dashboard</a>']
                 if n_aste and not tg.get("aste", False):
                     lines.append(f'<a href="{e(dash)}#aste">' + ("1 asta in corso" if n_aste == 1 else f"{n_aste} aste in corso") + "</a>")
-            if send("\n".join(lines)):
+            rows = [row for i, r in enumerate(top, 1) for row in buttons_for(r["uid"], str(i))]
+            if send("\n".join(lines), rows):
                 _mark(con, "*", "riepilogo", day, day)
                 sent += 1
     if first_run and changes:
