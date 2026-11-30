@@ -95,6 +95,7 @@ main{padding:16px 24px 40px;min-width:0;display:flex;flex-direction:column;gap:1
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin-right:4px}
 .pin{display:inline-block;transform:translate(-50%,-50%);border-radius:99px;padding:5px 9px;font:700 12px/1.1 Inter,sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.2);color:#fff;cursor:pointer}
 .pin.t2{background:var(--accent)} .pin.t1{background:var(--mid)}
+.pin.t0{background:#fff;color:var(--ink);border:1px solid #bdb8ad;font-weight:600}
 .pin:hover{transform:translate(-50%,-50%) scale(1.08)}
 .leaflet-div-icon.pinwrap{background:none;border:0}
 .metro-chip{display:inline-block;color:#fff;font-weight:700;font-size:10px;padding:1px 5px;border-radius:4px;margin-right:3px}
@@ -457,6 +458,9 @@ function renderSummary(list) {
 
 /* ── Mappa ── */
 let map, layer, metroLayer, programmatic = false;
+const ZOOM_PREZZI = 14;            // sotto: tutti pallini colorati · da qui (scala di quartiere): tutti prezzi
+const DOT_COLOR = ["#8d8879", "#965a0c", "#0e6b4a"];   // nella media · interessante · occasione
+let lastList = [], lastZoomed = null;
 function initMap() {
   if (!window.L) return;
   map = L.map("map", { zoomControl: true, scrollWheelZoom: false }).setView([45.4642, 9.19], 12);
@@ -467,6 +471,10 @@ function initMap() {
   layer = L.layerGroup().addTo(map);
   map.on("click", () => map.scrollWheelZoom.enable());
   map.on("moveend", () => { if (!programmatic) $("#areaBtn").hidden = false; });
+  map.on("zoomend", () => {   // superata la soglia: ridisegna pallini ↔ prezzi
+    const z = map.getZoom() >= ZOOM_PREZZI;
+    if (z !== lastZoomed) renderMap(lastList, false);
+  });
 }
 const lineColor = ln => (METRO && METRO.linee && METRO.linee[ln]) || "#555";
 function initMetro() {
@@ -500,12 +508,14 @@ function moveMap(fn) { programmatic = true; fn(); setTimeout(() => { programmati
 function renderMap(list, refit) {
   const pts = list.filter(l => l.lat && l.lon).sort((a, b) => level(a) - level(b));
   if (!window.L) return renderFallbackMap(pts);
+  lastList = list;
+  const zoomed = lastZoomed = map.getZoom() >= ZOOM_PREZZI;
   layer.clearLayers();
   pts.forEach(l => {
     const lv = level(l);
-    const m = lv
+    const m = zoomed
       ? L.marker([l.lat, l.lon], { zIndexOffset: lv * 500, icon: L.divIcon({ className: "pinwrap", iconSize: [0, 0], html: `<span class="pin t${lv}">${kPrice(l.p)}</span>` }) })
-      : L.circleMarker([l.lat, l.lon], { radius: 5, color: "#fff", weight: 1.5, fillColor: "#8d8879", fillOpacity: .95 });
+      : L.circleMarker([l.lat, l.lon], { radius: 5 + lv, color: "#fff", weight: 1.5, fillColor: DOT_COLOR[lv], fillOpacity: .95 });
     const extra = l.asta ? `base d'asta · ${sconto(l) == null ? "—" : Math.round(sconto(l)) + "% sotto la zona"}` : `punteggio ${l.s == null ? "—" : Math.round(l.s)}`;
     m.bindTooltip(`<b>${fmtE(l.p)}</b> · ${fmtN(l.mq)} m²<br>${esc(cap(l.q))} · ${extra}`, { direction: "top", offset: [0, -10] });
     m.on("click", () => openDetail(l.uid));
@@ -526,18 +536,18 @@ function renderFallbackMap(pts) {
     ${metroOn ? Object.entries(METRO && METRO.tracce || {}).map(([ln, segs]) => segs.map(seg => `<polyline points="${seg.map(p => X(p[1]).toFixed(1) + "," + Y(p[0]).toFixed(1)).join(" ")}" fill="none" stroke="${lineColor(ln)}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>`).join("")).join("") : ""}
     ${metroOn ? (METRO && METRO.stazioni || []).map(st => `<circle cx="${X(st.lon).toFixed(1)}" cy="${Y(st.lat).toFixed(1)}" r="${(st.l || []).length > 1 ? 3.5 : 2.5}" fill="#fff" stroke="${(st.l || []).length > 1 ? "#16181d" : lineColor((st.l || [])[0])}" stroke-width="1.5"><title>${esc((st.l || []).join(" ") + " · " + st.n)}</title></circle>`).join("") : ""}
     ${pts.map(l => { const lv = level(l), x = X(l.lon).toFixed(1), y = Y(l.lat).toFixed(1);
-      return lv ? `<g data-l="1" data-uid="${esc(l.uid)}" style="cursor:pointer"><rect x="${x - 19}" y="${y - 11}" width="38" height="22" rx="11" fill="${lv === 2 ? "#0e6b4a" : "#965a0c"}"/><text x="${x}" y="${+y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">${kPrice(l.p)}</text></g>`
-        : `<circle data-l="1" data-uid="${esc(l.uid)}" cx="${x}" cy="${y}" r="5" fill="#8d8879" stroke="#fff" stroke-width="1.5" style="cursor:pointer"/>`; }).join("")}
+      return `<circle data-l="1" data-uid="${esc(l.uid)}" cx="${x}" cy="${y}" r="${5 + lv}" fill="${DOT_COLOR[lv]}" stroke="#fff" stroke-width="1.5" style="cursor:pointer"><title>${esc(fmtE(l.p) + " · " + cap(l.q))}</title></circle>`; }).join("")}
   </svg><div class="fallback-note">Mappa semplificata (la mappa stradale non è disponibile qui)</div>`;
   $("#map").querySelectorAll("[data-l]").forEach(c => c.onclick = () => openDetail(c.dataset.uid));
 }
 function renderLegend() {
   const items = isAste() ? [["sconto ≥ 35%", 2], ["20–35%", 1], ["meno del 20%", 0]] : [["occasione ≥ " + DATA.soglia, 2], ["interessante 45–" + DATA.soglia, 1], ["nella media", 0]];
+
   const hasMetro = METRO && (METRO.stazioni || []).length;
   const lines = hasMetro ? Object.keys(METRO.linee).filter(k => METRO.stazioni.some(s => (s.l || []).includes(k))) : [];
   $("#legend").innerHTML = (hasMetro ? `<div class="box"><label><input type="checkbox" id="metroChk" ${store.get("radar-metro", true) ? "checked" : ""} style="accent-color:var(--accent);margin:0">Metro</label>
       ${lines.map(k => `<span class="metro-chip" style="background:${lineColor(k)}">${esc(k)}</span>`).join("")}</div>` : "")
-    + `<div class="box">${items.map(([t, i]) => `<span><i style="background:${i ? LEVEL_BG[i] : "#8d8879"}"></i>${t}</span>`).join("")}</div>`;
+    + `<div class="box">${items.map(([t, i]) => `<span><i style="background:${DOT_COLOR[i]}"></i>${t}</span>`).join("")}<span style="color:var(--muted)">· ingrandisci per vedere i prezzi</span></div>`;
   if ($("#metroChk")) $("#metroChk").onchange = e => setMetro(e.target.checked);
 }
 function toggleFullMap() {
