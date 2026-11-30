@@ -521,15 +521,16 @@ function initMetro() {
   const tracce = METRO.tracce || {};
   // linee: il tracciato vero dei binari, con il colore ufficiale
   Object.entries(tracce).forEach(([ln, segs]) => {
-    L.polyline(segs, { pane: "metro", color: "#fff", weight: 8, opacity: .9, interactive: false }).addTo(metroLayer);   // bordo chiaro
-    L.polyline(segs, { pane: "metro", color: lineColor(ln), weight: 5, opacity: .9, lineCap: "round", lineJoin: "round", interactive: false }).addTo(metroLayer);
+    // linee discrete: sottili e semitrasparenti, per non competere con gli annunci
+    L.polyline(segs, { pane: "metro", color: "#fff", weight: 5, opacity: .5, interactive: false }).addTo(metroLayer);   // leggero bordo chiaro
+    L.polyline(segs, { pane: "metro", color: lineColor(ln), weight: 3, opacity: .55, lineCap: "round", lineJoin: "round", interactive: false }).addTo(metroLayer);
   });
   // stazioni: punti bianchi piccoli sopra le linee (più grandi dove si cambia linea)
   const hasLines = Object.keys(tracce).length > 0;
   METRO.stazioni.forEach(st => {
     const lines = st.l || [], scambio = lines.length > 1;
     const m = L.circleMarker([st.lat, st.lon], hasLines
-      ? { pane: "metro", radius: scambio ? 5 : 3.5, color: scambio ? "#16181d" : lineColor(lines[0]), weight: scambio ? 2 : 1.5, fillColor: "#fff", fillOpacity: 1 }
+      ? { pane: "metro", radius: scambio ? 3.5 : 2.5, color: scambio ? "#55524b" : lineColor(lines[0]), weight: scambio ? 1.5 : 1.2, opacity: .8, fillColor: "#fff", fillOpacity: .95 }
       : { pane: "metro", radius: 5, color: lineColor(lines[0]), weight: 3, fillColor: "#fff", fillOpacity: 1 });
     m.bindTooltip(lines.map(ln => `<span class="metro-chip" style="background:${lineColor(ln)}">${esc(ln)}</span>`).join("") + esc(st.n));
     m.addTo(metroLayer);
@@ -570,8 +571,8 @@ function renderFallbackMap(pts) {
   const metroOn = store.get("radar-metro", true);
   $("#map").innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
     <rect width="${w}" height="${h}" fill="#ece9e1"/>
-    ${metroOn ? Object.entries(METRO && METRO.tracce || {}).map(([ln, segs]) => segs.map(seg => `<polyline points="${seg.map(p => X(p[1]).toFixed(1) + "," + Y(p[0]).toFixed(1)).join(" ")}" fill="none" stroke="${lineColor(ln)}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>`).join("")).join("") : ""}
-    ${metroOn ? (METRO && METRO.stazioni || []).map(st => `<circle cx="${X(st.lon).toFixed(1)}" cy="${Y(st.lat).toFixed(1)}" r="${(st.l || []).length > 1 ? 3.5 : 2.5}" fill="#fff" stroke="${(st.l || []).length > 1 ? "#16181d" : lineColor((st.l || [])[0])}" stroke-width="1.5"><title>${esc((st.l || []).join(" ") + " · " + st.n)}</title></circle>`).join("") : ""}
+    ${metroOn ? Object.entries(METRO && METRO.tracce || {}).map(([ln, segs]) => segs.map(seg => `<polyline points="${seg.map(p => X(p[1]).toFixed(1) + "," + Y(p[0]).toFixed(1)).join(" ")}" fill="none" stroke="${lineColor(ln)}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>`).join("")).join("") : ""}
+    ${metroOn ? (METRO && METRO.stazioni || []).map(st => `<circle cx="${X(st.lon).toFixed(1)}" cy="${Y(st.lat).toFixed(1)}" r="${(st.l || []).length > 1 ? 2.8 : 2}" fill="#fff" stroke="${(st.l || []).length > 1 ? "#55524b" : lineColor((st.l || [])[0])}" stroke-width="1.2" opacity=".85"><title>${esc((st.l || []).join(" ") + " · " + st.n)}</title></circle>`).join("") : ""}
     ${pts.map(l => { const lv = level(l), x = X(l.lon).toFixed(1), y = Y(l.lat).toFixed(1);
       return `<circle data-l="1" data-uid="${esc(l.uid)}" cx="${x}" cy="${y}" r="${6.5 + lv * 1.5}" fill="${DOT_COLOR[lv]}" stroke="#fff" stroke-width="2.5" style="cursor:pointer;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))"><title>${esc(fmtE(l.p) + " · " + cap(l.q))}</title></circle>`; }).join("")}
   </svg><div class="fallback-note">Mappa semplificata (la mappa stradale non è disponibile qui)</div>`;
