@@ -487,6 +487,7 @@ function initMap() {
   if (!window.L) return;
   map = L.map("map", { zoomControl: true, scrollWheelZoom: false }).setView([45.4642, 9.19], 12);
   addBaseMap();
+  map.createPane("nil").style.zIndex = 380;   // confini dei quartieri: sotto metro e annunci
   layer = L.layerGroup().addTo(map);
   map.on("click", () => map.scrollWheelZoom.enable());
   map.attributionControl.setPrefix(false);   // i crediti restano (obbligatori), ma piccoli e grigi: vedi CSS
@@ -542,6 +543,39 @@ function setMetro(on) {
   if (!metroLayer || !map) return renderAll(false);   // mappa semplificata: si ridisegna
   on ? metroLayer.addTo(map) : map.removeLayer(metroLayer);
 }
+/* ── Confini dei quartieri (NIL del Comune), caricati solo quando si accende l'interruttore ── */
+let NIL = null, nilLayer = null;
+async function loadNil() {
+  if (NIL === null) NIL = (await loadOptional("quartieri.geojson")) || false;
+  return NIL;
+}
+function nilStyle(name) {
+  const sel = state.q === name;
+  return { pane: "nil", color: sel ? "#0e6b4a" : "#3d3a34", weight: sel ? 2.5 : 1.2, opacity: sel ? .9 : .45,
+           dashArray: sel ? null : "4 4", fillColor: "#0e6b4a", fillOpacity: sel ? .07 : 0 };
+}
+async function setNil(on) {
+  store.set("radar-nil", on);
+  if (on && !(await loadNil())) {   // file non ancora creato dal radar
+    store.set("radar-nil", false);
+    const chk = $("#nilChk");
+    if (chk) { chk.checked = false; chk.parentNode.title = "I confini compariranno dopo la prossima raccolta del radar"; }
+    return;
+  }
+  if (!window.L || !map) return renderAll(false);   // mappa semplificata: si ridisegna
+  if (on && !nilLayer) {
+    nilLayer = L.geoJSON(NIL, {
+      style: f => nilStyle(f.properties.n),
+      onEachFeature: (f, lyr) => {
+        lyr.bindTooltip(esc(cap(f.properties.n)), { sticky: true, direction: "top", opacity: .9 });
+        lyr.on("mouseover", () => { if (state.q !== f.properties.n) lyr.setStyle({ weight: 2, opacity: .75, fillOpacity: .04 }); });
+        lyr.on("mouseout", () => nilLayer.resetStyle(lyr));
+        lyr.on("click", () => selectQ(state.q === f.properties.n ? null : f.properties.n));   // tocca di nuovo per deselezionare
+      }
+    });
+  }
+  on ? nilLayer.addTo(map) : nilLayer && map.removeLayer(nilLayer);
+}
 function moveMap(fn) { programmatic = true; fn(); setTimeout(() => { programmatic = false; }, 400); }
 function renderMap(list, refit) {
   const pts = list.filter(l => l.lat && l.lon).sort((a, b) => level(a) - level(b));
@@ -571,6 +605,7 @@ function renderFallbackMap(pts) {
   const metroOn = store.get("radar-metro", true);
   $("#map").innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
     <rect width="${w}" height="${h}" fill="#ece9e1"/>
+    ${store.get("radar-nil", false) && NIL ? NIL.features.map(f => f.geometry.coordinates.map(poly => `<path d="${poly.map(r => "M" + r.map(p => X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join("L") + "Z").join("")}" fill="${state.q === f.properties.n ? "rgba(14,107,74,.07)" : "none"}" stroke="${state.q === f.properties.n ? "#0e6b4a" : "#3d3a34"}" stroke-width="${state.q === f.properties.n ? 2 : 1}" stroke-dasharray="${state.q === f.properties.n ? "" : "4 4"}" opacity=".6"><title>${esc(cap(f.properties.n))}</title></path>`).join("")).join("") : ""}
     ${metroOn ? Object.entries(METRO && METRO.tracce || {}).map(([ln, segs]) => segs.map(seg => `<polyline points="${seg.map(p => X(p[1]).toFixed(1) + "," + Y(p[0]).toFixed(1)).join(" ")}" fill="none" stroke="${lineColor(ln)}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>`).join("")).join("") : ""}
     ${metroOn ? (METRO && METRO.stazioni || []).map(st => `<circle cx="${X(st.lon).toFixed(1)}" cy="${Y(st.lat).toFixed(1)}" r="${(st.l || []).length > 1 ? 2.8 : 2}" fill="#fff" stroke="${(st.l || []).length > 1 ? "#55524b" : lineColor((st.l || [])[0])}" stroke-width="1.2" opacity=".85"><title>${esc((st.l || []).join(" ") + " · " + st.n)}</title></circle>`).join("") : ""}
     ${pts.map(l => { const lv = level(l), x = X(l.lon).toFixed(1), y = Y(l.lat).toFixed(1);
@@ -584,10 +619,12 @@ function renderLegend() {
     : [["occasione ≥ " + DATA.soglia, "occasione", 2], ["interessante 45–" + DATA.soglia, "interessante", 1], ["nella media", "media", 0]];
   const hasMetro = METRO && (METRO.stazioni || []).length;
   const lines = hasMetro ? Object.keys(METRO.linee).filter(k => METRO.stazioni.some(s => (s.l || []).includes(k))) : [];
-  $("#legend").innerHTML = (hasMetro ? `<div class="box"><label><input type="checkbox" id="metroChk" ${store.get("radar-metro", true) ? "checked" : ""} style="accent-color:var(--accent);margin:0">Metro</label>
-      <span class="lines">${lines.map(k => `<span class="metro-chip" style="background:${lineColor(k)}">${esc(k)}</span>`).join("")}</span></div>` : "")
+  $("#legend").innerHTML = `<div class="box"><label><input type="checkbox" id="nilChk" ${store.get("radar-nil", false) ? "checked" : ""} style="accent-color:var(--accent);margin:0">Quartieri</label>`
+    + (hasMetro ? `<label><input type="checkbox" id="metroChk" ${store.get("radar-metro", true) ? "checked" : ""} style="accent-color:var(--accent);margin:0">Metro</label>
+      <span class="lines">${lines.map(k => `<span class="metro-chip" style="background:${lineColor(k)}">${esc(k)}</span>`).join("")}</span>` : "") + `</div>`
     + `<div class="box">${items.map(([t, short, i]) => `<span title="${esc(t)}"><i style="background:${DOT_COLOR[i]}"></i><span class="full">${t}</span><span class="short">${short}</span></span>`).join("")}<span class="hint">· ingrandisci per vedere i prezzi</span></div>`;
   if ($("#metroChk")) $("#metroChk").onchange = e => setMetro(e.target.checked);
+  $("#nilChk").onchange = e => setNil(e.target.checked);
 }
 function toggleFullMap() {
   const on = !$("#mapwrap").classList.contains("full");
@@ -849,6 +886,7 @@ function renderAll(refit) {
   $("#areaChip").hidden = !state.bounds;
   const list = filtered();
   renderQuartieri(); renderSummary(list); renderMap(list, refit); renderList(list);
+  if (nilLayer) nilLayer.setStyle(f => nilStyle(f.properties.n));
 }
 function saveFilters() {
   const ids = ["f-pmax", "f-mq", "f-loc", "f-s", "f-src", "f-drop", "f-new", "f-risk", "f-off", "f-scart", "qsort"];
@@ -890,6 +928,7 @@ async function main() {
   $("#f-src").innerHTML += DATA.fonti.map(s => `<option>${esc(s)}</option>`).join("");
   restoreFilters();
   initMap(); initMetro();
+  if (store.get("radar-nil", false)) setNil(true);
   const h = decodeURIComponent(location.hash.slice(1));
   let view = h.startsWith("aste") ? "aste" : "annunci";
   if (BY_UID[h]) view = BY_UID[h].asta ? "aste" : "annunci";
