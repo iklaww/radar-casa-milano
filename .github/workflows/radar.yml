@@ -2,8 +2,14 @@ name: Radar casa Milano
 
 on:
   schedule:
+    # Orari UTC: 6:17, 6:47 e 7:17 ora italiana (un'ora dopo con l'ora legale).
+    # GitHub a volte ritarda o salta le esecuzioni programmate: i due orari in più fanno da riserva.
+    # Il radar non manda doppioni: il riepilogo parte una sola volta al giorno
+    # e gli avvisi per nuovi annunci e ribassi non si ripetono.
     - cron: "17 5 * * *"
-  workflow_dispatch:
+    - cron: "47 5 * * *"
+    - cron: "17 6 * * *"
+  workflow_dispatch:          # pulsante "Run workflow" e sveglia esterna (cron-job.org)
 
 permissions:
   contents: write
@@ -18,11 +24,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
       - name: Test
         run: python -m unittest discover tests
+
       - name: Raccolta annunci, punteggi, notifiche
         env:
           IDEALISTA_API_KEY: ${{ secrets.IDEALISTA_API_KEY }}
@@ -33,6 +42,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python -m radar run
+
       - name: Salva i dati aggiornati
         run: |
           git config user.name "radar-bot"
