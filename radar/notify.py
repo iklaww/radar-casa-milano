@@ -135,17 +135,27 @@ def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
             sent += 1
 
     if tg.get("riepilogo_giornaliero", True) and not _already(con, "*", "riepilogo", day):
-        top = [r for r in con.execute(
-            "SELECT * FROM listings WHERE active=1 AND dup_of IS NULL AND score IS NOT NULL ORDER BY score DESC LIMIT 80")
-            if _matches(r, cfg) and r["uid"] not in scartati][:5]
-        if top:
+        # Prima si filtra (aste, budget, metratura, scartati), poi si prendono i 5 migliori:
+        # prima si prendevano gli 80 punteggi più alti e poi si filtrava, e se erano tutte aste
+        # il riepilogo restava vuoto e non partiva.
+        top = []
+        for r in con.execute("SELECT * FROM listings WHERE active=1 AND dup_of IS NULL AND score IS NOT NULL "
+                             "ORDER BY score DESC"):
+            if _matches(r, cfg) and r["uid"] not in scartati:
+                top.append(r)
+                if len(top) == 5:
+                    break
+        if not top:
+            log("Riepilogo: nessun annuncio nei tuoi criteri, invio solo i numeri del giorno")
+        if True:  # il riepilogo parte ogni mattina: se non arriva, qualcosa non va
             e = html.escape
             n_new = sum(1 for s in changes.values() if s == "new")
             n_drop = sum(1 for s in changes.values() if s == "price_change")
             n_aste = con.execute("SELECT COUNT(*) FROM listings WHERE active=1 AND is_auction=1 AND dup_of IS NULL"
                                  ).fetchone()[0]
-            lines = [f"<b>☀️ Radar casa · {day}</b>", f"{n_new} nuovi annunci · {n_drop} variazioni di prezzo", "",
-                     "<b>Le 5 migliori occasioni ora</b>"]
+            lines = [f"<b>☀️ Radar casa · {day}</b>", f"{n_new} nuovi annunci · {n_drop} variazioni di prezzo", ""]
+            lines.append("<b>Le 5 migliori occasioni ora</b>" if top else
+                         "Nessun annuncio nei tuoi criteri al momento (budget, metratura e quartieri in config.toml).")
             for i, r in enumerate(top, 1):
                 label = e((r["title"] or r["address"] or "Annuncio")[:60])
                 link = f'<a href="{e(r["url"])}">{label}</a>' if r["url"] else label
@@ -155,9 +165,12 @@ def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
                 if n_aste and not tg.get("aste", False):
                     lines.append(f'<a href="{e(dash)}#aste">' + ("1 asta in corso" if n_aste == 1 else f"{n_aste} aste in corso") + "</a>")
             rows = [row for i, r in enumerate(top, 1) for row in buttons_for(r["uid"], str(i))]
-            if send("\n".join(lines), rows):
+            if send("\n".join(lines), rows or None):
                 _mark(con, "*", "riepilogo", day, day)
                 sent += 1
+                log(f"Riepilogo inviato ({len(top)} annunci)")
+    elif tg.get("riepilogo_giornaliero", True):
+        log("Riepilogo di oggi già inviato")
     if first_run and changes:
         log("Primo avvio: non invio un messaggio per ogni annuncio, solo il riepilogo")
     return sent
