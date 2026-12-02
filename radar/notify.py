@@ -134,7 +134,11 @@ def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
             _mark(con, *mark, day)
             sent += 1
 
-    if tg.get("riepilogo_giornaliero", True) and not _already(con, "*", "riepilogo", day):
+    # "Rimanda il riepilogo" dal pulsante Run workflow: lo invia anche se oggi risulta già inviato
+    forza = os.environ.get("RADAR_FORZA_RIEPILOGO") == "1"
+    if forza:
+        log("Riepilogo: invio forzato dal pulsante Run workflow")
+    if tg.get("riepilogo_giornaliero", True) and (forza or not _already(con, "*", "riepilogo", day)):
         # Prima si filtra (aste, budget, metratura, scartati), poi si prendono i 5 migliori:
         # prima si prendevano gli 80 punteggi più alti e poi si filtrava, e se erano tutte aste
         # il riepilogo restava vuoto e non partiva.
