@@ -10,6 +10,11 @@ on:
     - cron: "47 5 * * *"
     - cron: "17 6 * * *"
   workflow_dispatch:          # pulsante "Run workflow" e sveglia esterna (cron-job.org)
+    inputs:
+      forza_riepilogo:
+        description: "Rimanda il riepilogo Telegram di oggi anche se risulta già inviato"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -41,6 +46,7 @@ jobs:
           EMAIL_IMAP_HOST: ${{ secrets.EMAIL_IMAP_HOST }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RADAR_FORZA_RIEPILOGO: ${{ inputs.forza_riepilogo && '1' || '' }}
         run: python -m radar run
 
       - name: Salva i dati aggiornati
