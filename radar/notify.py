@@ -139,18 +139,19 @@ def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
     if forza:
         log("Riepilogo: invio forzato dal pulsante Run workflow")
     if tg.get("riepilogo_giornaliero", True) and (forza or not _already(con, "*", "riepilogo", day)):
-        # Prima si filtra (aste, budget, metratura, scartati), poi si prendono i 5 migliori:
-        # prima si prendevano gli 80 punteggi più alti e poi si filtrava, e se erano tutte aste
-        # il riepilogo restava vuoto e non partiva.
+        # Solo gli annunci comparsi per la prima volta oggi: il radar gira la mattina, quindi sono
+        # quelli arrivati nelle ultime 24 ore circa. Prima si filtra (aste, budget, metratura,
+        # scartati), poi si prendono i migliori per punteggio (riepilogo_quanti, 5 di base).
+        quanti = max(1, min(int(tg.get("riepilogo_quanti", 5)), 20))
         top = []
         for r in con.execute("SELECT * FROM listings WHERE active=1 AND dup_of IS NULL AND score IS NOT NULL "
-                             "ORDER BY score DESC"):
+                             "AND first_seen >= ? ORDER BY score DESC", (day,)):
             if _matches(r, cfg) and r["uid"] not in scartati:
                 top.append(r)
-                if len(top) == 5:
+                if len(top) == quanti:
                     break
         if not top:
-            log("Riepilogo: nessun annuncio nei tuoi criteri, invio solo i numeri del giorno")
+            log("Riepilogo: nessun annuncio nuovo nei tuoi criteri, invio solo i numeri del giorno")
         if True:  # il riepilogo parte ogni mattina: se non arriva, qualcosa non va
             e = html.escape
             n_new = sum(1 for s in changes.values() if s == "new")
@@ -158,8 +159,8 @@ def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
             n_aste = con.execute("SELECT COUNT(*) FROM listings WHERE active=1 AND is_auction=1 AND dup_of IS NULL"
                                  ).fetchone()[0]
             lines = [f"<b>☀️ Radar casa · {day}</b>", f"{n_new} nuovi annunci · {n_drop} variazioni di prezzo", ""]
-            lines.append("<b>Le 5 migliori occasioni ora</b>" if top else
-                         "Nessun annuncio nei tuoi criteri al momento (budget, metratura e quartieri in config.toml).")
+            lines.append(f"<b>{'I ' + str(len(top)) + ' migliori nuovi' if len(top) > 1 else 'Il nuovo'} annunc{'i' if len(top) > 1 else 'io'} delle ultime 24 ore</b>" if top else
+                         "Nessun nuovo annuncio nelle ultime 24 ore nei tuoi criteri (budget, metratura e quartieri in config.toml).")
             for i, r in enumerate(top, 1):
                 label = e((r["title"] or r["address"] or "Annuncio")[:60])
                 link = f'<a href="{e(r["url"])}">{label}</a>' if r["url"] else label
