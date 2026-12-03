@@ -892,14 +892,12 @@ function openDetail(uid, keepScroll) {
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         ${l.url ? `<a class="btn primary" href="${esc(l.url)}" target="_blank" rel="noopener">Apri l'annuncio originale ↗</a>` : ""}
         ${remButton(l)}
-        <span class="note">Codice per i preferiti Telegram: <span class="code">${esc(uid)}</span> <button class="btn" id="d-copy" style="padding:2px 8px;font-size:12px">Copia</button></span>
       </div>
     </div>`;
   $("#drawer").classList.add("open"); $("#shade").classList.add("open"); $("#drawer").setAttribute("aria-hidden", "false");
   if (!keepScroll) $("#drawer").scrollTop = 0;
   $("#d-close").onclick = closeDetail;
   $("#d-fav").onclick = () => toggleFav(uid);
-  $("#d-copy").onclick = () => { try { navigator.clipboard.writeText(uid); $("#d-copy").textContent = "Copiato"; } catch {} };
   $("#drawer").querySelectorAll(".comps tbody tr").forEach(tr => tr.onclick = () => openDetail(tr.dataset.uid));
   bindCost(l);
   bindRem(uid);
