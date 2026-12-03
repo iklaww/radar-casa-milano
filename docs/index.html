@@ -322,6 +322,48 @@ let DATA, BY_UID = {}, favs = new Set(store.get("radar-fav", [])), onlyFav = fal
 let STATI = {}, METRO = null;   // scelte fatte con i pulsanti Telegram; stazioni della metro
 const isFav = uid => favs.has(uid) || STATI[uid] === "segui";
 const isScart = uid => STATI[uid] === "scarta";
+/* "Non più online" segnato da te: subito su questo dispositivo (PEND), poi confermato da Telegram (STATI) */
+let BOT = null, PEND = store.get("radar-rimossi", {});
+const isRem = uid => PEND[uid] ? PEND[uid] === "rimosso" : STATI[uid] === "rimosso";
+function applyRemoved() {
+  for (const [uid, v] of Object.entries(PEND))   // confermato da Telegram: non serve più il promemoria locale
+    if ((v === "rimosso") === (STATI[uid] === "rimosso") || !BY_UID[uid]) delete PEND[uid];
+  store.set("radar-rimossi", PEND);
+  DATA.listings.forEach(l => {
+    if (l.att0 === undefined) { l.att0 = l.att; l.dup0 = l.dup; }
+    l.att = isRem(l.uid) ? 0 : STATI[l.uid] === "rimosso" ? 1 : l.att0;
+    l.dup = l.dup0 && isRem(l.dup0) ? null : l.dup0;   // il doppione su un altro portale torna visibile
+  });
+}
+function updCounts() {
+  const live = DATA.listings.filter(l => l.att && !l.dup);
+  $("#c-annunci").textContent = live.filter(l => !l.asta).length; $("#c-aste").textContent = live.filter(l => l.asta).length;
+}
+async function shortCode(uid) {   // stesso codice calcolato dal radar (telegram_sync.short_code)
+  const b = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(uid));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("").slice(0, 12);
+}
+function remButton(l) {
+  if (!l.att0 && !isRem(l.uid) && STATI[l.uid] !== "rimosso") return "";   // già scaduto da solo
+  const rem = isRem(l.uid), wait = !!PEND[l.uid];
+  const label = rem ? "↩︎ Rimetti tra gli attivi" : "🚫 Non più online";
+  const tip = rem ? "L'annuncio è di nuovo online: rimettilo tra quelli attivi" : "L'annuncio è stato tolto dal sito: toglilo dalla dashboard e dagli avvisi";
+  const btn = BOT && window.crypto?.subtle ? `<a class="btn" id="d-rem" target="_blank" rel="noopener" title="${tip}">${label}</a>` : `<button class="btn" id="d-rem" title="${tip}">${label}</button>`;
+  const note = !wait ? "" : !BOT ? `<span class="note">Segnato solo su questo dispositivo: il bot Telegram non è ancora collegato.</span>`
+    : `<span class="note">${rem ? "Tolto" : "Rimesso"} su questo dispositivo. Per renderlo definitivo premi <b>Avvia</b> nella chat del bot su Telegram (si è aperta adesso). Se non si è aperta, premi di nuovo il pulsante.</span>`;
+  return btn + note;
+}
+function bindRem(uid) {
+  const el = $("#d-rem"); if (!el) return;
+  const kind = isRem(uid) ? "ri" : "r";
+  if (el.tagName === "A") shortCode(uid).then(c => el.href = `https://t.me/${BOT}?start=${kind}_${c}`);
+  el.addEventListener("click", () => {
+    const v = kind === "r" ? "rimosso" : "ripristina";
+    PEND[uid] = v;
+    applyRemoved();   // se coincide già con lo stato salvato dal radar, il promemoria locale sparisce da solo
+    setTimeout(() => { updCounts(); renderAll(false); openDetail(uid, true); }, 0);   // dopo che il link è partito
+  });
+}
 async function loadOptional(name) {
   try { const r = await fetch(name + "?" + Date.now()); return r.ok ? await r.json() : null; } catch { return null; }
 }
@@ -642,7 +684,7 @@ function badges(l) {
   (f.rischio || []).forEach(x => out.push(`<span class="badge r">${esc(x)}</span>`));
   if (!l.asta) (f.motivato || []).slice(0, 1).forEach(x => out.push(`<span class="badge w">${esc(x)}</span>`));
   (f.info || []).filter(x => x !== "asta").slice(0, 2).forEach(x => out.push(`<span class="badge">${esc(x)}</span>`));
-  if (!l.att) out.push(`<span class="badge">non più online</span>`);
+  if (!l.att) out.push(`<span class="badge">${isRem(l.uid) ? "non più online (segnato da te)" : "non più online"}</span>`);
   if (STATI[l.uid] === "segui") out.push(`<span class="badge g">seguito su Telegram</span>`);
   if (isScart(l.uid)) out.push(`<span class="badge r">scartato</span>`);
   return out.join("");
@@ -849,6 +891,7 @@ function openDetail(uid, keepScroll) {
       ${l.desc ? `<div class="desc">${esc(l.desc)}</div>` : ""}
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         ${l.url ? `<a class="btn primary" href="${esc(l.url)}" target="_blank" rel="noopener">Apri l'annuncio originale ↗</a>` : ""}
+        ${remButton(l)}
         <span class="note">Codice per i preferiti Telegram: <span class="code">${esc(uid)}</span> <button class="btn" id="d-copy" style="padding:2px 8px;font-size:12px">Copia</button></span>
       </div>
     </div>`;
@@ -859,6 +902,7 @@ function openDetail(uid, keepScroll) {
   $("#d-copy").onclick = () => { try { navigator.clipboard.writeText(uid); $("#d-copy").textContent = "Copiato"; } catch {} };
   $("#drawer").querySelectorAll(".comps tbody tr").forEach(tr => tr.onclick = () => openDetail(tr.dataset.uid));
   bindCost(l);
+  bindRem(uid);
   setHash(uid);
 }
 function closeDetail() {
@@ -918,12 +962,13 @@ async function main() {
   try { DATA = await load(); }
   catch (e) { $("#meta").textContent = "Dati non disponibili"; $("#grid").innerHTML = `<div class="empty">Non trovo i dati (data.json). Verranno creati dalla prima esecuzione automatica.</div>`; return; }
   DATA.listings.forEach(l => BY_UID[l.uid] = l);
-  if (!window.RADAR_DATA) [STATI, METRO] = await Promise.all([loadOptional("stati.json"), loadOptional("metro.json")]);
+  let TG = null;
+  if (!window.RADAR_DATA) [STATI, METRO, TG] = await Promise.all([loadOptional("stati.json"), loadOptional("metro.json"), loadOptional("telegram.json")]);
   STATI = STATI || {};
+  BOT = TG && /^\w{3,40}$/.test(TG.bot || "") ? TG.bot : null;
+  applyRemoved();
   $("#demo").hidden = !DATA.demo;
-  const live = DATA.listings.filter(l => l.att && !l.dup);
-  const nA = live.filter(l => !l.asta).length, nAste = live.filter(l => l.asta).length;
-  $("#c-annunci").textContent = nA; $("#c-aste").textContent = nAste;
+  updCounts();
   $("#meta").textContent = `Aggiornato il ${new Date(DATA.generato).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" })} · fonti: ${DATA.fonti.join(", ")}`;
   $("#f-src").innerHTML += DATA.fonti.map(s => `<option>${esc(s)}</option>`).join("");
   restoreFilters();
