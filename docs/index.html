@@ -349,14 +349,18 @@ function remButton(l) {
   const label = rem ? "↩︎ Rimetti tra gli attivi" : "🚫 Non più online";
   const tip = rem ? "L'annuncio è di nuovo online: rimettilo tra quelli attivi" : "L'annuncio è stato tolto dal sito: toglilo dalla dashboard e dagli avvisi";
   const btn = BOT && window.crypto?.subtle ? `<a class="btn" id="d-rem" target="_blank" rel="noopener" title="${tip}">${label}</a>` : `<button class="btn" id="d-rem" title="${tip}">${label}</button>`;
-  const note = !wait ? "" : !BOT ? `<span class="note">Segnato solo su questo dispositivo: il bot Telegram non è ancora collegato.</span>`
-    : `<span class="note">${rem ? "Tolto" : "Rimesso"} su questo dispositivo. Per renderlo definitivo premi <b>Avvia</b> nella chat del bot su Telegram (si è aperta adesso). Se non si è aperta, premi di nuovo il pulsante.</span>`;
+  const tg = BOT && window.crypto?.subtle;
+  const note = !wait ? "" : !tg
+    ? `<span class="note">${rem ? "Tolto" : "Rimesso"} per ora solo su questo dispositivo: il collegamento al bot Telegram si attiva alla prossima sincronizzazione (entro mezz'ora, o subito avviando <b>Sincronizza Telegram</b> da Actions). Dopo, riapri questo annuncio e qui comparirà il pulsante per confermare.</span>`
+    : `<a class="btn primary" id="d-rem-tg" target="_blank" rel="noopener">Conferma su Telegram</a><span class="note">${rem ? "Tolto" : "Rimesso"} su questo dispositivo. Per renderlo definitivo premi <b>Avvia</b> nella chat del bot su Telegram.</span>`;
   return btn + note;
 }
 function bindRem(uid) {
   const el = $("#d-rem"); if (!el) return;
   const kind = isRem(uid) ? "ri" : "r";
   if (el.tagName === "A") shortCode(uid).then(c => el.href = `https://t.me/${BOT}?start=${kind}_${c}`);
+  const conf = $("#d-rem-tg");   // conferma di una scelta fatta prima che il bot fosse collegato
+  if (conf) shortCode(uid).then(c => conf.href = `https://t.me/${BOT}?start=${PEND[uid] === "rimosso" ? "r" : "ri"}_${c}`);
   el.addEventListener("click", () => {
     const v = kind === "r" ? "rimosso" : "ripristina";
     PEND[uid] = v;
