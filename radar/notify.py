@@ -101,7 +101,7 @@ def run(con, cfg: dict, day: str, changes: dict[str, str]) -> int:
         dash = ""
     user = states(con)  # scelte fatte con i pulsanti Telegram
     preferiti = set(tg.get("preferiti", [])) | {u for u, st in user.items() if st == "segui"}
-    scartati = {u for u, st in user.items() if st == "scarta"}
+    scartati = {u for u, st in user.items() if st in ("scarta", "rimosso")}
     soglia = float(tg.get("soglia_nuovi", 70))
     soglia_rib = float(tg.get("soglia_ribasso_pct", 3))
     first_run = con.execute("SELECT COUNT(*) FROM notified").fetchone()[0] == 0 and \

@@ -47,6 +47,7 @@ def run() -> None:
                     changes[f"{it['source']}:{it['source_id']}"] = st
         con.commit()
     expired = db.expire_old(con, day, int(cfg.get("generale", {}).get("giorni_scadenza", 45)))
+    telegram_sync.apply_removed(con)  # i "non più online" segnati dalla dashboard restano spenti
     geo.enrich_locations(con, cfg)
     dups = geo.mark_duplicates(con)
     values = omi.load_values()
