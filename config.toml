@@ -16,8 +16,8 @@ giorni_scadenza = 45
 # ── Cosa cerchi (vale per raccolta e notifiche) ──────────────
 [ricerca]
 prezzo_min = 0
-prezzo_max = 300000
-mq_min = 40
+prezzo_max = 600000
+mq_min = 0
 mq_max = 0            # 0 = nessun limite
 locali_min = 1
 # Comuni dell'hinterland da cercare oltre a Milano (qui: quelli serviti dalla metropolitana).
