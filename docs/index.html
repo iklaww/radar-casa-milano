@@ -94,7 +94,14 @@ main{padding:16px 24px 40px;min-width:0;display:flex;flex-direction:column;gap:1
 #map{position:absolute;inset:0}
 .areaBtn{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:600;background:#fff;border:0;border-radius:99px;padding:10px 18px;font-weight:600;font-size:13px;box-shadow:0 2px 10px rgba(0,0,0,.16);cursor:pointer}
 .mapctl{position:absolute;top:12px;right:12px;z-index:600}
-.qChip{position:absolute;top:12px;left:54px;z-index:600;display:flex;align-items:center;gap:8px;height:36px;max-width:calc(100% - 230px);padding:0 8px 0 14px;border:0;border-radius:99px;background:#0e6b4a;color:#fff;font:600 13px/1 inherit;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+/* pulsanti + e − dello zoom nello stesso stile degli altri pulsanti della mappa */
+.leaflet-top.leaflet-left .leaflet-control-zoom{margin:12px 0 0 12px}
+.leaflet-control-zoom.leaflet-bar,.leaflet-touch .leaflet-control-zoom.leaflet-bar{border:0;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.16);overflow:hidden;background-clip:border-box}
+.leaflet-control-zoom.leaflet-bar a,.leaflet-touch .leaflet-control-zoom.leaflet-bar a{width:36px;height:36px;line-height:36px;font:500 20px/36px Inter,system-ui,sans-serif;color:#16181d;background:#fff;border:0;border-radius:0}
+.leaflet-control-zoom.leaflet-bar a+a{border-top:1px solid #ebe8e1}
+.leaflet-control-zoom.leaflet-bar a:hover{background:#f4f2ec;color:#16181d}
+.leaflet-control-zoom.leaflet-bar a.leaflet-disabled{color:#b9b5ac;background:#fff}
+.qChip{position:absolute;top:12px;left:58px;z-index:600;display:flex;align-items:center;gap:8px;height:36px;max-width:calc(100% - 230px);padding:0 8px 0 14px;border:0;border-radius:99px;background:#0e6b4a;color:#fff;font:600 13px/1 inherit;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.18)}
 .qChip span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qChip .x{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.22);font-size:11px;flex:none}
 .qChip:hover .x{background:rgba(255,255,255,.38)}
