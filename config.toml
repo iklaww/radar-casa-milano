@@ -16,7 +16,7 @@ giorni_scadenza = 45
 # ── Cosa cerchi (vale per raccolta e notifiche) ──────────────
 [ricerca]
 prezzo_min = 0
-prezzo_max = 300000
+prezzo_max = 0
 mq_min = 40
 mq_max = 0            # 0 = nessun limite
 locali_min = 1
