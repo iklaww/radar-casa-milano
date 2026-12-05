@@ -91,8 +91,11 @@ main{padding:16px 24px 40px;min-width:0;display:flex;flex-direction:column;gap:1
 .mapwrap.full{position:fixed;inset:0;height:auto;border-radius:0;z-index:1800;border:0}
 #map{position:absolute;inset:0}
 .areaBtn{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:600;background:#fff;border:0;border-radius:99px;padding:10px 18px;font-weight:600;font-size:13px;box-shadow:0 2px 10px rgba(0,0,0,.16);cursor:pointer}
-.mapctl{position:absolute;top:84px;left:10px;z-index:600}
-.mapctl button{width:34px;height:34px;border:2px solid rgba(0,0,0,.2);border-radius:6px;background:#fff;display:grid;place-items:center;cursor:pointer;background-clip:padding-box}
+.mapctl{position:absolute;top:12px;right:12px;z-index:600}
+.mapctl button{display:flex;align-items:center;gap:7px;height:36px;padding:0 13px;border:0;border-radius:99px;background:#fff;color:#16181d;font:600 13px/1 inherit;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.16)}
+.mapctl button:hover{background:#f4f2ec}
+.mapwrap.full .mapctl button{background:#16181d;color:#fff} .mapwrap.full .mapctl button svg{stroke:#fff}
+@media (max-width:860px){ .mapctl button{width:36px;padding:0;justify-content:center} .mapctl button span{display:none} }
 .legend{position:absolute;left:12px;bottom:12px;z-index:600;display:flex;gap:8px;flex-wrap:wrap;align-items:center;max-width:calc(100% - 24px)}
 .legend .box{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.94);border-radius:9px;padding:6px 10px;font-size:12px;color:#4a4740;box-shadow:0 1px 6px rgba(0,0,0,.12)}
 .legend .short{display:none} .legend .hint{color:var(--muted)}
@@ -170,7 +173,7 @@ main{padding:16px 24px 40px;min-width:0;display:flex;flex-direction:column;gap:1
 .comps tr{cursor:pointer} .comps tbody tr:hover{background:var(--soft)}
 .checklist{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.55;color:#3c3934}
 svg text{font-family:inherit}
-.fallback-note{position:absolute;right:10px;top:10px;font-size:11px;color:var(--muted);background:rgba(255,255,255,.85);padding:2px 6px;border-radius:5px}
+.fallback-note{position:absolute;right:10px;top:56px;font-size:11px;color:var(--muted);background:rgba(255,255,255,.85);padding:2px 6px;border-radius:5px}
 [hidden]{display:none !important}
 .f-open,.f-head{display:none}
 #fShade{position:fixed;inset:0;background:rgba(20,18,14,.32);z-index:1499;display:none}
@@ -275,7 +278,7 @@ svg text{font-family:inherit}
     <div class="mapwrap" id="mapwrap">
       <div id="map"></div>
       <button class="areaBtn" id="areaBtn" hidden>Cerca in quest'area</button>
-      <div class="mapctl"><button id="fsBtn" title="Mappa a schermo intero" aria-label="Mappa a schermo intero"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#16181d" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+      <div class="mapctl"><button id="fsBtn" title="Mappa a schermo intero" aria-label="Mappa a schermo intero"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#16181d" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path id="fsIco" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span id="fsTxt">Schermo intero</span></button></div>
       <div class="legend" id="legend"></div>
     </div>
     <div class="listhead">
@@ -595,10 +598,31 @@ async function loadNil() {
   if (NIL === null) NIL = (await loadOptional("quartieri.geojson")) || false;
   return NIL;
 }
+/* Ogni quartiere ha un colore tenue; quartieri vicini hanno colori diversi */
+const NIL_PALETTE = ["#e07a5f", "#3d85c6", "#6aa84f", "#e3b341", "#9b72cf", "#2fa4a9", "#d9719f", "#8d9440", "#c27c3e", "#5b6fd6"];
+const NIL_FILL = .16;   // trasparenza del colore (16%)
+let NIL_COLOR = {};
+function colorNil(gj) {
+  const items = gj.features.map(f => {
+    let a = 90, b = 90, c = -90, d = -90;   // riquadro del quartiere (lat/lon min e max)
+    f.geometry.coordinates.flat(2).forEach(([lon, lat]) => { a = Math.min(a, lat); b = Math.min(b, lon); c = Math.max(c, lat); d = Math.max(d, lon); });
+    return { n: f.properties.n, a, b, c, d, nb: [] };
+  });
+  const pad = .0015;   // ~150 m: i riquadri che si toccano contano come vicini
+  items.forEach((x, i) => items.slice(i + 1).forEach(y => {
+    if (x.a <= y.c + pad && y.a <= x.c + pad && x.b <= y.d + pad && y.b <= x.d + pad) { x.nb.push(y); y.nb.push(x); }
+  }));
+  [...items].sort((x, y) => y.nb.length - x.nb.length).forEach(x => {
+    const used = x.nb.map(y => y.col).filter(v => v !== undefined);
+    let col = NIL_PALETTE.findIndex((_, k) => !used.includes(k));
+    if (col < 0) col = NIL_PALETTE.map((_, k) => k).sort((p, q) => used.filter(u => u === p).length - used.filter(u => u === q).length)[0];
+    x.col = col; NIL_COLOR[x.n] = NIL_PALETTE[col];
+  });
+}
 function nilStyle(name) {
-  const sel = state.q === name;
-  return { pane: "nil", color: sel ? "#0e6b4a" : "#3d3a34", weight: sel ? 2.5 : 1.2, opacity: sel ? .9 : .45,
-           dashArray: sel ? null : "4 4", fillColor: "#0e6b4a", fillOpacity: sel ? .07 : 0 };
+  const sel = state.q === name, col = NIL_COLOR[name] || "#3d3a34";
+  return { pane: "nil", color: sel ? "#0e6b4a" : col, weight: sel ? 3 : 1, opacity: sel ? .95 : .55,
+           fillColor: col, fillOpacity: sel ? NIL_FILL + .1 : NIL_FILL };
 }
 async function setNil(on) {
   store.set("radar-nil", on);
@@ -610,11 +634,12 @@ async function setNil(on) {
   }
   if (!window.L || !map) return renderAll(false);   // mappa semplificata: si ridisegna
   if (on && !nilLayer) {
+    colorNil(NIL);
     nilLayer = L.geoJSON(NIL, {
       style: f => nilStyle(f.properties.n),
       onEachFeature: (f, lyr) => {
         lyr.bindTooltip(esc(cap(f.properties.n)), { sticky: true, direction: "top", opacity: .9 });
-        lyr.on("mouseover", () => { if (state.q !== f.properties.n) lyr.setStyle({ weight: 2, opacity: .75, fillOpacity: .04 }); });
+        lyr.on("mouseover", () => { if (state.q !== f.properties.n) lyr.setStyle({ weight: 2, opacity: .85, fillOpacity: NIL_FILL + .12 }); });
         lyr.on("mouseout", () => nilLayer.resetStyle(lyr));
         lyr.on("click", () => selectQ(state.q === f.properties.n ? null : f.properties.n));   // tocca di nuovo per deselezionare
       }
@@ -651,7 +676,7 @@ function renderFallbackMap(pts) {
   const metroOn = store.get("radar-metro", true);
   $("#map").innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
     <rect width="${w}" height="${h}" fill="#ece9e1"/>
-    ${store.get("radar-nil", false) && NIL ? NIL.features.map(f => f.geometry.coordinates.map(poly => `<path d="${poly.map(r => "M" + r.map(p => X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join("L") + "Z").join("")}" fill="${state.q === f.properties.n ? "rgba(14,107,74,.07)" : "none"}" stroke="${state.q === f.properties.n ? "#0e6b4a" : "#3d3a34"}" stroke-width="${state.q === f.properties.n ? 2 : 1}" stroke-dasharray="${state.q === f.properties.n ? "" : "4 4"}" opacity=".6"><title>${esc(cap(f.properties.n))}</title></path>`).join("")).join("") : ""}
+    ${store.get("radar-nil", false) && NIL ? (Object.keys(NIL_COLOR).length || colorNil(NIL), NIL.features.map(f => { const st = nilStyle(f.properties.n); return f.geometry.coordinates.map(poly => `<path d="${poly.map(r => "M" + r.map(p => X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join("L") + "Z").join("")}" fill="${st.fillColor}" fill-opacity="${st.fillOpacity}" stroke="${st.color}" stroke-opacity="${st.opacity}" stroke-width="${st.weight}"><title>${esc(cap(f.properties.n))}</title></path>`).join(""); }).join("")) : ""}
     ${metroOn ? Object.entries(METRO && METRO.tracce || {}).map(([ln, segs]) => segs.map(seg => `<polyline points="${seg.map(p => X(p[1]).toFixed(1) + "," + Y(p[0]).toFixed(1)).join(" ")}" fill="none" stroke="${lineColor(ln)}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>`).join("")).join("") : ""}
     ${metroOn ? (METRO && METRO.stazioni || []).map(st => `<circle cx="${X(st.lon).toFixed(1)}" cy="${Y(st.lat).toFixed(1)}" r="${(st.l || []).length > 1 ? 2.8 : 2}" fill="#fff" stroke="${(st.l || []).length > 1 ? "#55524b" : lineColor((st.l || [])[0])}" stroke-width="1.2" opacity=".85"><title>${esc((st.l || []).join(" ") + " · " + st.n)}</title></circle>`).join("") : ""}
     ${pts.map(l => { const lv = level(l), x = X(l.lon).toFixed(1), y = Y(l.lat).toFixed(1);
@@ -672,13 +697,26 @@ function renderLegend() {
   if ($("#metroChk")) $("#metroChk").onchange = e => setMetro(e.target.checked);
   $("#nilChk").onchange = e => setNil(e.target.checked);
 }
-function toggleFullMap() {
-  const on = !$("#mapwrap").classList.contains("full");
-  $("#mapwrap").classList.toggle("full", on);
+/* Schermo intero: la mappa copre la pagina e, dove il browser lo consente, sparisce anche la barra del browser.
+   Si mette a schermo intero tutta la pagina (non solo la mappa), così il dettaglio di un annuncio resta visibile. */
+function setFullMap(on) {
+  const wrap = $("#mapwrap");
+  if (wrap.classList.contains("full") === on) return;
+  wrap.classList.toggle("full", on);
   document.body.style.overflow = on ? "hidden" : "";
-  $("#fsBtn").setAttribute("aria-label", on ? "Esci dallo schermo intero" : "Mappa a schermo intero");
-  if (map) setTimeout(() => map.invalidateSize(), 50);
+  const lab = on ? "Esci dallo schermo intero" : "Mappa a schermo intero";
+  $("#fsBtn").setAttribute("aria-label", lab); $("#fsBtn").title = lab;
+  $("#fsTxt").textContent = on ? "Esci" : "Schermo intero";
+  $("#fsIco").setAttribute("d", on ? "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" : "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5");
+  const de = document.documentElement;
+  try {
+    if (on && de.requestFullscreen && !document.fullscreenElement) de.requestFullscreen().catch(() => {});
+    if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  } catch {}
+  if (map) { setTimeout(() => map.invalidateSize(), 60); setTimeout(() => map.invalidateSize(), 400); }
 }
+function toggleFullMap() { setFullMap(!$("#mapwrap").classList.contains("full")); }
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) setFullMap(false); });
 
 /* ── Elenco ── */
 function badges(l) {
@@ -1004,7 +1042,7 @@ async function main() {
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
     if ($("#drawer").classList.contains("open")) closeDetail();
-    else if ($("#mapwrap").classList.contains("full")) toggleFullMap();
+    else if ($("#mapwrap").classList.contains("full")) setFullMap(false);
     openFilters(false);
   });
   window.addEventListener("hashchange", () => {  // link "#aste" o "#codice-annuncio" aperti con la pagina già caricata
