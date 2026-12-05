@@ -37,17 +37,24 @@ def compute(con, cfg: dict, day: str, omi_values: dict) -> None:
     by_q: dict[str, list] = {}
     for r in comps_pool:
         by_q.setdefault(r["quartiere"] or "?", []).append(r)
-    city = [r["ppsqm"] for r in comps_pool]
+    # ripiego quando il quartiere ha pochi dati: Milano con Milano, hinterland con hinterland (prezzi molto diversi)
+    from .comuni import key, wanted
+    hint = {key(n) for n in wanted(cfg)}
+    is_hint = lambda r: key(r["quartiere"] or "") in hint
+    city = {False: [r["ppsqm"] for r in comps_pool if not is_hint(r)], True: [r["ppsqm"] for r in comps_pool if is_hint(r)]}
 
     for r in rows:
         q_list = [c for c in by_q.get(r["quartiere"] or "?", []) if c["uid"] != r["uid"]] if r["quartiere"] else []
         similar = [c["ppsqm"] for c in q_list if 0.6 * r["sqm"] <= c["sqm"] <= 1.6 * r["sqm"]]
+        zona = "comune" if is_hint(r) else "quartiere"
         if len(similar) >= 6:
-            ref, scope, n = statistics.median(similar), "quartiere, metratura simile", len(similar)
+            ref, scope, n = statistics.median(similar), f"{zona}, metratura simile", len(similar)
         elif len(q_list) >= 4:
-            ref, scope, n = statistics.median([c["ppsqm"] for c in q_list]), "quartiere", len(q_list)
-        elif len(city) >= 10:
-            ref, scope, n = statistics.median(city), "tutta Milano (pochi dati nel quartiere)", len(city)
+            ref, scope, n = statistics.median([c["ppsqm"] for c in q_list]), zona, len(q_list)
+        elif len(city[is_hint(r)]) >= 10:
+            pool = city[is_hint(r)]
+            where = "comuni dell'hinterland (pochi dati nel comune)" if is_hint(r) else "tutta Milano (pochi dati nel quartiere)"
+            ref, scope, n = statistics.median(pool), where, len(pool)
         else:
             ref, scope, n = None, "dati insufficienti", 0
 

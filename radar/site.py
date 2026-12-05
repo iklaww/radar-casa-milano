@@ -5,7 +5,9 @@ import json
 import statistics
 
 from .common import ROOT, days_between
+from .comuni import wanted
 from .db import history
+from .geo import FUORI_ZONA
 
 OUT = ROOT / "docs" / "data.json"
 OUT_QUARTIERI = ROOT / "docs" / "quartieri.geojson"
@@ -56,6 +58,8 @@ def export(con, cfg: dict, day: str, omi_values: dict, demo: bool = False) -> di
     for r in con.execute("SELECT * FROM listings ORDER BY score DESC NULLS LAST").fetchall():
         if not r["active"] and days_between(r["last_seen"], day) > 30:
             continue
+        if r["quartiere"] == FUORI_ZONA:  # fuori da Milano e dai comuni scelti
+            continue
         d = json.loads(r["score_detail"] or "{}")
         listings.append({
             "uid": r["uid"], "src": r["source"], "url": r["url"], "t": r["title"], "addr": r["address"],
@@ -86,7 +90,7 @@ def export(con, cfg: dict, day: str, omi_values: dict, demo: bool = False) -> di
 
     data = {
         "generato": day, "demo": demo, "listings": listings, "quartieri": stats,
-        "omi": omi_values, "soglia": soglia,
+        "omi": omi_values, "soglia": soglia, "comuni": [n.upper() for n in wanted(cfg)],
         "fonti": sorted({l["src"] for l in listings}),
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)

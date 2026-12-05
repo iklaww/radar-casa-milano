@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sys
 
-from . import db, geo, metro, notify, omi, score, site, telegram_sync
+from . import comuni, db, geo, metro, notify, omi, score, site, telegram_sync
 from .common import load_config, log, today
 from .sources import csv_import, email_alerts, idealista
 
@@ -48,6 +48,10 @@ def run() -> None:
         con.commit()
     expired = db.expire_old(con, day, int(cfg.get("generale", {}).get("giorni_scadenza", 45)))
     telegram_sync.apply_removed(con)  # i "non più online" segnati dalla dashboard restano spenti
+    try:  # confini dei comuni dell'hinterland: si scaricano solo la prima volta o se cambi l'elenco
+        comuni.refresh(cfg)
+    except Exception as exc:
+        log("Comuni: aggiornamento saltato →", exc)
     geo.enrich_locations(con, cfg)
     dups = geo.mark_duplicates(con)
     values = omi.load_values()

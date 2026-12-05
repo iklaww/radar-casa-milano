@@ -20,6 +20,11 @@ prezzo_max = 300000
 mq_min = 40
 mq_max = 0            # 0 = nessun limite
 locali_min = 1
+# Comuni dell'hinterland da cercare oltre a Milano (qui: quelli serviti dalla metropolitana).
+# Scrivi i nomi come sul sito del Comune; lascia [] per cercare solo a Milano.
+# Ricorda di creare anche gli avvisi email per questi comuni su Idealista, Casa.it e Immobiliare.
+comuni = ["Sesto San Giovanni", "Cologno Monzese", "Vimodrone", "Cernusco sul Naviglio", "Cassina de' Pecchi",
+          "Bussero", "Gorgonzola", "Gessate", "Assago", "San Donato Milanese", "Rho", "Pero"]
 
 # ── Fonti dati ───────────────────────────────────────────────
 [fonti.idealista]
@@ -68,7 +73,7 @@ attiva = true
 soglia_nuovi = 70
 # Avvisa per un ribasso di almeno questa percentuale
 soglia_ribasso_pct = 3
-# Solo questi quartieri (lascia vuoto per tutta Milano). Es: ["ISOLA", "CITTA' STUDI"]
+# Solo questi quartieri o comuni (lascia vuoto per tutta l'area). Es: ["ISOLA", "CITTA' STUDI", "SESTO SAN GIOVANNI"]
 quartieri = []
 # Annunci da seguire sempre (incolla qui il codice mostrato nella dashboard, es. "idealista:12345678")
 preferiti = []

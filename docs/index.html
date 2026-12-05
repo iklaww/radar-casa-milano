@@ -60,6 +60,7 @@ aside select{border:1px solid var(--line);border-radius:10px;padding:0 8px;heigh
 .qi .v{font-size:14px;font-weight:600;text-align:right}
 .qi .sub{color:var(--muted);font-size:12px}
 .qi .tr{font-size:12px;font-weight:600;text-align:right}
+.qh{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:12px 12px 4px}
 .up{color:var(--danger)} .down{color:var(--accent)}
 .badge{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--muted);white-space:nowrap}
 .badge.g{background:var(--accent-soft);color:var(--accent)} .badge.w{background:var(--warn-soft);color:var(--warn)} .badge.r{background:#f6e0dc;color:var(--danger)}
@@ -199,7 +200,7 @@ svg text{font-family:inherit}
   aside .tools{display:none}
   #qlist{flex-direction:row;overflow-x:auto;gap:6px;padding:0 14px}
   .qi{min-width:auto;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;height:36px;border-radius:99px;border-color:var(--line);background:#fff}
-  .qi .sub,.qi .tr,.qi .v{display:none}
+  .qi .sub,.qi .tr,.qi .v{display:none} .qh{display:none}
   .layout{gap:18px;padding-bottom:28px}
   #qlist{gap:8px;padding:0 16px;scrollbar-width:none} #qlist::-webkit-scrollbar{display:none}
   .mapwrap{order:1;height:320px;border-radius:0;border:0}
@@ -247,7 +248,7 @@ svg text{font-family:inherit}
 <div class="layout" id="layout">
   <aside>
     <div class="tools">
-      <label class="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6b6860" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="qsearch" placeholder="Cerca quartiere" autocomplete="off" aria-label="Cerca quartiere"></label>
+      <label class="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6b6860" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="qsearch" placeholder="Cerca quartiere o comune" autocomplete="off" aria-label="Cerca quartiere"></label>
       <select id="qsort" title="Ordina quartieri" aria-label="Ordina quartieri">
         <option value="nome">A–Z</option><option value="occ">Occasioni</option>
         <option value="prezzo">€/m² ↑</option><option value="prezzod">€/m² ↓</option><option value="n">Annunci</option>
@@ -398,7 +399,7 @@ function filtered(ignoreQ = false) {
   return DATA.listings.filter(l => {
     if (l.dup || !inView(l)) return false;
     if (!off && !l.att) return false;
-    if (!ignoreQ && state.q && l.q !== state.q) return false;
+    if (!ignoreQ && !matchQ(l)) return false;
     if (onlyFav && !isFav(l.uid)) return false;
     if (state.bounds && !(l.lat && l.lon && state.bounds.contains([l.lat, l.lon]))) return false;
     if (!showScart && isScart(l.uid)) return false;
@@ -414,7 +415,19 @@ function filtered(ignoreQ = false) {
   });
 }
 
-/* ── Quartieri (calcolati sulla sezione corrente) ── */
+/* ── Quartieri di Milano e comuni dell'hinterland ── */
+const qkey = s => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+let HINT = new Set();   // comuni dell'hinterland scelti in config.toml
+const isHintQ = q => !!q && HINT.has(qkey(q));
+const G_MI = "@milano", G_HI = "@hinterland";   // selezioni di gruppo: solo Milano / solo hinterland
+const allLabel = () => HINT.size ? "Milano e hinterland" : "Tutta Milano";
+const qName = q => q === G_MI ? "Solo Milano" : q === G_HI ? "Solo hinterland" : q ? cap(q) : allLabel();
+function matchQ(l) {
+  if (!state.q) return true;
+  if (state.q === G_MI) return !isHintQ(l.q);
+  if (state.q === G_HI) return isHintQ(l.q);
+  return l.q === state.q;
+}
 function renderQuartieri() {
   const term = $("#qsearch").value.trim().toLowerCase(), sort = $("#qsort").value;
   const pool = filtered(true);
@@ -434,9 +447,17 @@ function renderQuartieri() {
   const row = (name, label, v, sub, tr) => `<div class="qi ${state.q === name ? "sel" : ""}" data-q="${esc(name ?? "")}">
       <span class="n">${esc(label)}</span><span class="v num">${v}</span>
       <span class="sub">${sub}</span><span class="tr num">${tr}</span></div>`;
-  let html = term ? "" : row(null, "Tutta Milano", fmtE(median(pool.map(ppsqm).filter(Boolean))) + "/m²", unit(pool.length) + occBadge(allOcc), "");
-  html += qs.map(x => row(x.n, cap(x.n), x.med ? fmtE(x.med) + "/m²" : "—", unit(x.count) + occBadge(x.occ),
-    x.trend == null ? "" : `<span title="Variazione del €/m² mediano richiesto negli ultimi 90 giorni" class="${x.trend > 0 ? "up" : x.trend < 0 ? "down" : ""}">${x.trend > 0 ? "▲" : x.trend < 0 ? "▼" : "="} ${Math.abs(x.trend)}%</span>`)).join("");
+  const occOf = ls => isAste() ? ls.filter(l => (sconto(l) ?? 0) >= 35).length : ls.filter(l => (l.s || 0) >= DATA.soglia).length;
+  const groupRow = (key, label, ls) => row(key, label, fmtE(median(ls.map(ppsqm).filter(Boolean))) + "/m²", unit(ls.length) + occBadge(occOf(ls)), "");
+  const qRow = x => row(x.n, cap(x.n), x.med ? fmtE(x.med) + "/m²" : "—", unit(x.count) + occBadge(x.occ),
+    x.trend == null ? "" : `<span title="Variazione del €/m² mediano richiesto negli ultimi 90 giorni" class="${x.trend > 0 ? "up" : x.trend < 0 ? "down" : ""}">${x.trend > 0 ? "▲" : x.trend < 0 ? "▼" : "="} ${Math.abs(x.trend)}%</span>`);
+  let html = term ? "" : row(null, allLabel(), fmtE(median(pool.map(ppsqm).filter(Boolean))) + "/m²", unit(pool.length) + occBadge(allOcc), "");
+  const hq = qs.filter(x => isHintQ(x.n));
+  if (HINT.size && !term && hq.length) {   // due gruppi: quartieri di Milano, poi comuni dell'hinterland
+    const mi = pool.filter(l => !isHintQ(l.q)), hi = pool.filter(l => isHintQ(l.q));
+    html += `<div class="qh">Milano</div>` + groupRow(G_MI, "Solo Milano", mi) + qs.filter(x => !isHintQ(x.n)).map(qRow).join("");
+    html += `<div class="qh">Hinterland</div>` + groupRow(G_HI, "Solo hinterland", hi) + hq.map(qRow).join("");
+  } else html += qs.map(qRow).join("");
   $("#qlist").innerHTML = html || `<div class="empty">${isAste() ? "Nessuna asta" : "Nessun quartiere"}</div>`;
   document.querySelectorAll(".qi").forEach(el => el.onclick = () => selectQ(el.dataset.q || null));
 }
@@ -494,7 +515,7 @@ function histogram(values, mark, unit = "€/m²", color = "var(--s4)", w = 520,
 function renderSummary(list) {
   const q = state.q, pp = list.map(ppsqm).filter(Boolean), med = median(pp);
   const nuovi = list.filter(l => daysAgo(l.first, DATA.generato) <= 7).length;
-  const name = state.bounds ? "Area della mappa" : q ? esc(cap(q)) : "Tutta Milano";
+  const name = state.bounds ? "Area della mappa" : esc(qName(q));
   const kpi = (l, v) => `<div class="kpi"><div class="l">${l}</div><div class="v num">${v}</div></div>`;
   const open = store.get("radar-charts", false);
   const toggle = `<button class="link" id="chartsBtn" aria-expanded="${open}">${open ? "Nascondi grafici ▴" : "Grafici ▾"}</button>`;
@@ -596,7 +617,11 @@ function setMetro(on) {
 /* ── Confini dei quartieri (NIL del Comune), caricati solo quando si accende l'interruttore ── */
 let NIL = null, nilLayer = null;
 async function loadNil() {
-  if (NIL === null) NIL = (await loadOptional("quartieri.geojson")) || false;
+  if (NIL === null) {   // quartieri di Milano + comuni dell'hinterland (senza il confine di Milano, già diviso in quartieri)
+    const [q, c] = await Promise.all([loadOptional("quartieri.geojson"), HINT.size ? loadOptional("comuni.geojson") : null]);
+    const extra = ((c && c.features) || []).filter(f => isHintQ(f.properties.n));
+    NIL = q || extra.length ? { type: "FeatureCollection", features: [...((q && q.features) || []), ...extra] } : false;
+  }
   return NIL;
 }
 /* Ogni quartiere ha un colore tenue; quartieri vicini hanno colori diversi */
@@ -691,7 +716,7 @@ function renderLegend() {
     : [["occasione ≥ " + DATA.soglia, "occasione", 2], ["interessante 45–" + DATA.soglia, "interessante", 1], ["nella media", "media", 0]];
   const hasMetro = METRO && (METRO.stazioni || []).length;
   const lines = hasMetro ? Object.keys(METRO.linee).filter(k => METRO.stazioni.some(s => (s.l || []).includes(k))) : [];
-  $("#legend").innerHTML = `<div class="box"><label><input type="checkbox" id="nilChk" ${store.get("radar-nil", false) ? "checked" : ""} style="accent-color:var(--accent);margin:0">Quartieri</label>`
+  $("#legend").innerHTML = `<div class="box"><label><input type="checkbox" id="nilChk" ${store.get("radar-nil", false) ? "checked" : ""} style="accent-color:var(--accent);margin:0">${HINT.size ? "Quartieri e comuni" : "Quartieri"}</label>`
     + (hasMetro ? `<label><input type="checkbox" id="metroChk" ${store.get("radar-metro", true) ? "checked" : ""} style="accent-color:var(--accent);margin:0">Metro</label>
       <span class="lines">${lines.map(k => `<span class="metro-chip" style="background:${lineColor(k)}">${esc(k)}</span>`).join("")}</span>` : "") + `</div>`
     + `<div class="box">${items.map(([t, short, i]) => `<span title="${esc(t)}"><i style="background:${DOT_COLOR[i]}"></i><span class="full">${t}</span><span class="short">${short}</span></span>`).join("")}<span class="hint">· ingrandisci per vedere i prezzi</span></div>`;
@@ -782,7 +807,7 @@ function sortList(list) {
 function renderList(list) {
   const sorted = sortList(list), shown = sorted.slice(0, state.page * PAGE);
   const what = isAste() ? astaLabel(list.length) : list.length === 1 ? "1 annuncio" : list.length + " annunci";
-  $("#count").textContent = `${what}${state.q ? " · " + cap(state.q) : ""}${onlyFav ? " · preferiti" : ""}`;
+  $("#count").textContent = `${what}${state.q ? " · " + qName(state.q) : ""}${onlyFav ? " · preferiti" : ""}`;
   $("#grid").innerHTML = shown.map(card).join("") || `<div class="empty">${isAste() ? "Nessuna asta con questi filtri." : "Nessun annuncio con questi filtri."}</div>`;
   $("#more").hidden = shown.length >= sorted.length;
   $("#grid").querySelectorAll(".l-card").forEach(el => el.onclick = e => {
@@ -956,7 +981,7 @@ function setHash(h) { try { history.replaceState(null, "", h ? "#" + h : locatio
 /* ── Sezioni Annunci / Aste ── */
 function setView(v, silent) {
   state.view = v; state.page = 1; state.bounds = null;
-  if (state.q && !DATA.listings.some(l => l.q === state.q && inView(l) && l.att && !l.dup)) state.q = null;
+  if (state.q && !DATA.listings.some(l => matchQ(l) && inView(l) && l.att && !l.dup)) state.q = null;
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.view === v));
   $("#asteNote").hidden = !isAste();
   $("#layout").classList.toggle("aste", isAste());
@@ -1003,6 +1028,7 @@ async function main() {
   try { DATA = await load(); }
   catch (e) { $("#meta").textContent = "Dati non disponibili"; $("#grid").innerHTML = `<div class="empty">Non trovo i dati (data.json). Verranno creati dalla prima esecuzione automatica.</div>`; return; }
   DATA.listings.forEach(l => BY_UID[l.uid] = l);
+  HINT = new Set((DATA.comuni || []).map(qkey));
   let TG = null;
   if (!window.RADAR_DATA) [STATI, METRO, TG] = await Promise.all([loadOptional("stati.json"), loadOptional("metro.json"), loadOptional("telegram.json")]);
   STATI = STATI || {};

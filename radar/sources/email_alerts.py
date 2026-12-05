@@ -124,8 +124,8 @@ def parse_alert_html(body, resolve=True):
         title = next((t for t in texts if len(t) > 12 and not _price(t) and "€" not in t
                       and not t.lower().startswith(("vedi ", "novità", "da "))), None)
         title = title.rstrip(" ,") if title else None
-        # Casa.it scrive la zona su una riga a parte: "Padova, Milano (MI)"
-        zone = next((t for t in texts if re.search(r"Milano \(MI\)$", t) and t != title), None)
+        # Casa.it scrive la zona su una riga a parte: "Padova, Milano (MI)" o "Centro, Sesto San Giovanni (MI)"
+        zone = next((t for t in texts if re.search(r"\((?:MI|MB)\)$", t) and t != title), None)
         price, old_price = _price_with_drop(texts)
         items.append({
             "source": g["source"], "source_id": g["source_id"], "url": g["url"],

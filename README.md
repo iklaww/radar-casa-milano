@@ -98,11 +98,12 @@ Copia `data/import/esempio_aste.csv`, rinominalo (per esempio `aste.csv`) e aggi
 ## Personalizzare (`config.toml`)
 Il file si modifica direttamente su GitHub con l'icona della matita.
 - `[ricerca]`: budget e metratura. Gli annunci fuori range non vengono salvati.
+  - `comuni`: i comuni dell'hinterland da cercare oltre a Milano. Al primo avvio dopo una modifica il radar scarica i loro confini da OpenStreetMap (`docs/comuni.geojson`). Fuori Milano il "quartiere" di un annuncio è il suo comune, e il punteggio lo confronta con le case dello stesso comune (o, se sono poche, con l'hinterland, mai con Milano). Gli annunci che risultano fuori da Milano e dai comuni scelti non compaiono. Per ricevere annunci di questi comuni crea anche gli avvisi email sui portali.
 - `[telegram]`:
   - `soglia_nuovi` (es. 70): punteggio minimo per ricevere l'avviso di un nuovo annuncio;
   - `soglia_ribasso_pct`: ribasso minimo per essere avvisato;
-  - `quartieri`: per limitare gli avvisi ad alcune zone;
-  - `preferiti`: annunci da seguire sempre. Il codice lo trovi nel dettaglio dell'annuncio in dashboard, col pulsante **Copia**.
+  - `quartieri`: per limitare gli avvisi ad alcuni quartieri o comuni;
+  - `preferiti`: annunci da seguire sempre (più semplice: la stella nella dashboard o il pulsante ⭐ Segui su Telegram).
 - `[punteggio]`: le parole chiave che alzano o abbassano il punteggio.
 
 ## Buono a sapersi

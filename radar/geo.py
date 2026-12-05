@@ -8,15 +8,64 @@ import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 
-from .common import ROOT, http_json, http_request, log, norm_text
+from .common import ROOT, http_json, http_request, log, norm_text, strip_accents
 
-# Riquadro del comune di Milano
-BBOX = (9.04, 45.39, 9.28, 45.54)  # lon_min, lat_min, lon_max, lat_max
+# Riquadro del comune di Milano e riquadro largo che comprende i comuni dell'hinterland serviti dalla metro
+BBOX_MILANO = (9.04, 45.39, 9.28, 45.54)  # lon_min, lat_min, lon_max, lat_max
+BBOX_LARGO = (8.98, 45.36, 9.48, 45.59)
+BBOX = BBOX_MILANO
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
+FUORI_ZONA = "FUORI ZONA"   # annunci che il portale colloca fuori da Milano e dai comuni scelti
+
+# Area di ricerca corrente, impostata da enrich_locations: confini di Milano + comuni (se scaricati)
+_AREA: dict = {"comuni": None, "nomi": [], "bbox": BBOX_MILANO}
+
+
+def set_area(comuni_areas, nomi: list[str]) -> None:
+    """comuni_areas: confini (Areas) di Milano e dei comuni scelti, o None; nomi: comuni dell'hinterland."""
+    _AREA.update(comuni=comuni_areas, nomi=list(nomi), bbox=BBOX_LARGO if nomi else BBOX_MILANO)
+
+
+def comune_of(lat, lon) -> str | None:
+    """'MILANO', 'SESTO SAN GIOVANNI', … oppure None se il punto è fuori dall'area di ricerca.
+    Senza confini scaricati si usa un riquadro: dentro Milano → 'MILANO', nel riquadro largo → '?' (comune da capire)."""
+    if lat is None or lon is None:
+        return None
+    if _AREA["comuni"] is not None:
+        return _AREA["comuni"].find(lat, lon)
+    b = BBOX_MILANO
+    if b[1] <= lat <= b[3] and b[0] <= lon <= b[2]:
+        return "MILANO"
+    b = _AREA["bbox"]
+    return "?" if b[1] <= lat <= b[3] and b[0] <= lon <= b[2] else None
 
 
 def in_milano(lat, lon) -> bool:
-    return lat is not None and lon is not None and BBOX[1] <= lat <= BBOX[3] and BBOX[0] <= lon <= BBOX[2]
+    """Dentro l'area di ricerca (Milano e, se scelti, i comuni dell'hinterland)."""
+    return comune_of(lat, lon) is not None
+
+
+def _words(s: str) -> str:
+    return " " + re.sub(r"[^a-z0-9]+", " ", strip_accents(s or "").lower()).strip() + " "
+
+
+def city_in_text(text: str | None) -> str | None:
+    """Il comune dell'hinterland scritto nell'indirizzo ('…, Centro, Sesto San Giovanni (MI)'), se è tra quelli scelti.
+    I portali mettono il comune in fondo: si guarda prima l'ultima parte; il resto del testo solo se non c'è 'Milano'
+    (a Milano ci sono vie con il nome dei comuni vicini, es. 'Via Gorgonzola')."""
+    if not text or not _AREA["nomi"]:
+        return None
+    t = re.sub(r"\.\.\.|…", "", text)
+    t = re.sub(r"\((?:MI|MB)\)", "", t, flags=re.I)
+    last = _words(t.split(",")[-1])
+    names = sorted(_AREA["nomi"], key=lambda n: -len(n))  # il nome più lungo prima
+    for n in names:
+        if last.strip() == _words(n).strip():
+            return n
+    if " milano " in _words(t) or " milan " in _words(t):
+        return None
+    full = _words(t)
+    return next((n for n in names if _words(n) in full), None)
 
 
 # ── Poligoni ──────────────────────────────────────────────────
@@ -151,17 +200,20 @@ _STREET = (r"(?:via|viale|v\.le|corso|c\.so|piazza|p\.za|p\.zza|piazzale|p\.le|l
 _SKIP = {"milano", "mi", "milano (mi)", "italia", ""}
 
 
-def address_queries(text: str | None) -> list[str]:
+def address_queries(text: str | None, city: str | None = None) -> list[str]:
     """'Trilocale in Via Rembrandt, 63, Bande Nere - Gambara, Milano' ->
-    ['Via Rembrandt 63, Milano', 'Via Rembrandt, Milano', 'Bande Nere, Milano', 'Gambara, Milano']"""
+    ['Via Rembrandt 63, Milano', 'Via Rembrandt, Milano', 'Bande Nere, Milano', 'Gambara, Milano']
+    Con city='Sesto San Giovanni' le ricerche finiscono con ', Sesto San Giovanni'."""
     if not text:
         return []
+    from .comuni import key
+    city = city or "Milano"
     t = re.sub(r"\.\.\.|…", "", text)
-    t = re.sub(r"\((?:MI|Milano)\)", "", t, flags=re.I)
+    t = re.sub(r"\((?:MI|MB|Milano)\)", "", t, flags=re.I)
     parts = [p.strip(" .-|") for p in t.split(",")]
     if parts:
         parts[0] = re.sub(rf"^(?:{_TYPE_WORDS}\b\s*)+", "", parts[0], flags=re.I).strip()
-    parts = [p for p in parts if p.lower() not in _SKIP and not p.lower().startswith("milan")]
+    parts = [p for p in parts if p.lower() not in _SKIP and not p.lower().startswith("milan") and key(p) != key(city)]
 
     street = number = None
     zones: list[str] = []
@@ -192,13 +244,13 @@ def address_queries(text: str | None) -> list[str]:
             variants.append(no_priv)
         for v in variants:
             if number:
-                queries.append(f"{v} {number}, Milano")
-            queries.append(f"{v}, Milano")
+                queries.append(f"{v} {number}, {city}")
+            queries.append(f"{v}, {city}")
     for z in zones:  # ultima possibilità: il centro della zona indicata dal portale
         for piece in re.split(r"\s+-\s+|-(?=[A-Z])", z):
             piece = piece.strip()
             if len(piece) >= 3 and piece.lower() not in _SKIP:
-                queries.append(f"{piece}, Milano")
+                queries.append(f"{piece}, {city}")
     seen, out = set(), []
     for q in queries:
         if q.lower() not in seen:
@@ -207,17 +259,18 @@ def address_queries(text: str | None) -> list[str]:
     return out[:6]
 
 
-def _nominatim(con, cfg: dict, query: str, budget: list[int]):
+def _nominatim(con, cfg: dict, query: str, budget: list[int], city: str | None = None):
     """Una ricerca su OpenStreetMap, con cache. Ritorna (lat, lon), None se non trovato, 'skip' se finito il budget."""
     key = norm_text(query)
     hit = con.execute("SELECT lat, lon FROM geocache WHERE query=?", (key,)).fetchone()
     if hit:
-        return (hit["lat"], hit["lon"]) if hit["lat"] is not None else None
+        return _check(hit["lat"], hit["lon"], city)
     if budget[0] <= 0:
         return "skip"
     budget[0] -= 1
+    bb = _AREA["bbox"]
     params = {"q": query, "format": "json", "limit": "1", "countrycodes": "it",
-              "viewbox": f"{BBOX[0]},{BBOX[3]},{BBOX[2]},{BBOX[1]}", "bounded": "1"}
+              "viewbox": f"{bb[0]},{bb[3]},{bb[2]},{bb[1]}", "bounded": "1"}
     email = cfg.get("generale", {}).get("contatto_email")
     if email and "example.com" not in email:
         params["email"] = email
@@ -230,16 +283,25 @@ def _nominatim(con, cfg: dict, query: str, budget: list[int]):
     lat = lon = None
     if res:
         lat, lon = float(res[0]["lat"]), float(res[0]["lon"])
-        if not in_milano(lat, lon):
-            lat = lon = None
     con.execute("INSERT OR REPLACE INTO geocache (query, lat, lon) VALUES (?,?,?)", (key, lat, lon))
-    return (lat, lon) if lat is not None else None
+    return _check(lat, lon, city)
 
 
-def geocode(con, cfg: dict, text: str, budget: list[int], stats: dict | None = None):
+def _check(lat, lon, city: str | None):
+    """Tiene il punto trovato solo se cade nell'area di ricerca e, se l'annuncio indica il comune, proprio in quel comune."""
+    if lat is None:
+        return None
+    from .comuni import key
+    c = comune_of(lat, lon)
+    if c is None or (c != "?" and key(c) != key(city or "Milano")):
+        return None
+    return (lat, lon)
+
+
+def geocode(con, cfg: dict, text: str, budget: list[int], stats: dict | None = None, city: str | None = None):
     """Prova le ricerche dalla più precisa (via e civico) alla più generica (zona)."""
-    for i, query in enumerate(address_queries(text)):
-        found = _nominatim(con, cfg, query, budget)
+    for i, query in enumerate(address_queries(text, city)):
+        found = _nominatim(con, cfg, query, budget, city)
         if found == "skip":
             return None
         if found:
@@ -259,37 +321,59 @@ def haversine_m(lat1, lon1, lat2, lon2) -> float:
 
 def enrich_locations(con, cfg: dict) -> None:
     """Completa coordinate, quartiere e zona OMI per gli annunci attivi."""
+    from . import comuni
+    nomi = comuni.wanted(cfg)
+    set_area(comuni.load(cfg), nomi)
     quartieri = load_quartieri(cfg)
     omi = load_omi_zones()
     budget = [int(cfg.get("geo", {}).get("max_geocoding", 150))]
-    stats = {"civico": 0, "via/zona": 0, "non trovati": 0}
+    stats = {"civico": 0, "via/zona": 0, "non trovati": 0, "fuori": 0}
     rows = con.execute("SELECT * FROM listings WHERE active=1").fetchall()
     for r in rows:
         lat, lon = r["lat"], r["lon"]
+        city = city_in_text(r["address"]) or city_in_text(r["title"])
+        text_all = f"{r['address'] or ''} {r['title'] or ''}"
+        # posizione già nota ma il testo non dice né Milano né un comune scelto (es. API Idealista con raggio ampio)
+        from_source = lat is not None and lon is not None and not city and " milano " not in _words(text_all) \
+            and " milan " not in _words(text_all)
         if not in_milano(lat, lon):
             lat = lon = None
             for text in dict.fromkeys(t for t in (r["address"], r["title"]) if t):
-                found = geocode(con, cfg, text, budget, stats)
+                found = geocode(con, cfg, text, budget, stats, city)
                 if found:
                     lat, lon = found
                     break
             else:
+                if from_source and not budget[0] <= 0:
+                    # il portale lo colloca fuori da Milano e dai comuni scelti: non fa parte della ricerca
+                    con.execute("UPDATE listings SET active=0, quartiere=? WHERE uid=?", (FUORI_ZONA, r["uid"]))
+                    stats["fuori"] += 1
+                    continue
                 if budget[0] > 0:
                     stats["non trovati"] += 1
-        q = quartieri.find(lat, lon) if quartieri else None
-        q = q or (r["quartiere_fonte"].strip().upper() if r["quartiere_fonte"] else None)
+        c = comune_of(lat, lon)
+        if c == "?":  # confini non disponibili: il comune è quello scritto nell'annuncio
+            c = city.upper() if city else None
+        if c and c != "MILANO":
+            q = c  # fuori Milano il "quartiere" è il comune
+        else:
+            q = quartieri.find(lat, lon) if quartieri else None
+            q = q or (r["quartiere_fonte"].strip().upper() if r["quartiere_fonte"] and not city else None)
+            if q is None and city and lat is None:
+                q = city.upper()  # posizione non trovata, ma il comune è scritto nell'annuncio
         z = omi.find(lat, lon) if omi else None
         con.execute("UPDATE listings SET lat=?, lon=?, quartiere=COALESCE(?, quartiere), omi_zona=COALESCE(?, omi_zona) "
                     "WHERE uid=?", (lat, lon, q, z, r["uid"]))
 
     # Annunci senza quartiere: prendi quello dell'annuncio localizzato più vicino (entro 400 m)
-    known = con.execute("SELECT lat, lon, quartiere FROM listings WHERE quartiere IS NOT NULL AND lat IS NOT NULL").fetchall()
+    known = con.execute("SELECT lat, lon, quartiere FROM listings WHERE quartiere IS NOT NULL AND lat IS NOT NULL "
+                        "AND quartiere != ?", (FUORI_ZONA,)).fetchall()
     for r in con.execute("SELECT uid, lat, lon FROM listings WHERE active=1 AND quartiere IS NULL AND lat IS NOT NULL").fetchall():
         best = min(known, key=lambda k: haversine_m(r["lat"], r["lon"], k["lat"], k["lon"]), default=None)
         if best and haversine_m(r["lat"], r["lon"], best["lat"], best["lon"]) < 400:
             con.execute("UPDATE listings SET quartiere=? WHERE uid=?", (best["quartiere"], r["uid"]))
     log(f"Posizioni trovate: {stats['civico']} al civico, {stats['via/zona']} per via o zona, "
-        f"{stats['non trovati']} non trovate")
+        f"{stats['non trovati']} non trovate" + (f", {stats['fuori']} fuori dai comuni scelti" if stats["fuori"] else ""))
     if budget[0] <= 0:
         log("Geocoding: limite giornaliero raggiunto, il resto domani")
 
