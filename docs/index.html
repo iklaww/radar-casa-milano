@@ -592,6 +592,9 @@ function addBaseMap() {
   setTimeout(() => { if (!loaded) { map.removeLayer(gl); raster().addTo(map); } }, 8000);
 }
 const lineColor = ln => (METRO && METRO.linee && METRO.linee[ln]) || "#555";
+/* Sulla mappa il giallo ufficiale della M3 si confonde con le strade: lì si usa un giallo più scuro con un bordo bruno */
+const MAP_LINE = { M3: { color: "#E09A00", casing: "#5c4000", casingOpacity: .3, opacity: .85 } };
+const mapLineColor = ln => (MAP_LINE[ln] && MAP_LINE[ln].color) || lineColor(ln);
 function initMetro() {
   if (!window.L || !map || !METRO || !(METRO.stazioni || []).length) return;
   map.createPane("metro").style.zIndex = 390;   // sotto i prezzi degli annunci
@@ -600,15 +603,16 @@ function initMetro() {
   // linee: il tracciato vero dei binari, con il colore ufficiale
   Object.entries(tracce).forEach(([ln, segs]) => {
     // linee discrete: sottili e semitrasparenti, per non competere con gli annunci
-    L.polyline(segs, { pane: "metro", color: "#fff", weight: 5, opacity: .5, interactive: false }).addTo(metroLayer);   // leggero bordo chiaro
-    L.polyline(segs, { pane: "metro", color: lineColor(ln), weight: 3, opacity: .55, lineCap: "round", lineJoin: "round", interactive: false }).addTo(metroLayer);
+    const st = MAP_LINE[ln] || {};
+    L.polyline(segs, { pane: "metro", color: st.casing || "#fff", weight: 5, opacity: st.casingOpacity ?? .5, interactive: false }).addTo(metroLayer);   // leggero bordo
+    L.polyline(segs, { pane: "metro", color: mapLineColor(ln), weight: 3, opacity: st.opacity ?? .55, lineCap: "round", lineJoin: "round", interactive: false }).addTo(metroLayer);
   });
   // stazioni: punti bianchi piccoli sopra le linee (più grandi dove si cambia linea)
   const hasLines = Object.keys(tracce).length > 0;
   METRO.stazioni.forEach(st => {
     const lines = st.l || [], scambio = lines.length > 1;
     const m = L.circleMarker([st.lat, st.lon], hasLines
-      ? { pane: "metro", radius: scambio ? 3.5 : 2.5, color: scambio ? "#55524b" : lineColor(lines[0]), weight: scambio ? 1.5 : 1.2, opacity: .8, fillColor: "#fff", fillOpacity: .95 }
+      ? { pane: "metro", radius: scambio ? 3.5 : 2.5, color: scambio ? "#55524b" : mapLineColor(lines[0]), weight: scambio ? 1.5 : 1.2, opacity: .8, fillColor: "#fff", fillOpacity: .95 }
       : { pane: "metro", radius: 5, color: lineColor(lines[0]), weight: 3, fillColor: "#fff", fillOpacity: 1 });
     m.bindTooltip(lines.map(ln => `<span class="metro-chip" style="background:${lineColor(ln)}">${esc(ln)}</span>`).join("") + esc(st.n));
     m.addTo(metroLayer);
@@ -709,7 +713,7 @@ function renderFallbackMap(pts) {
   $("#map").innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
     <rect width="${w}" height="${h}" fill="#ece9e1"/>
     ${store.get("radar-nil", false) && NIL ? (Object.keys(NIL_COLOR).length || colorNil(NIL), NIL.features.map(f => { const st = nilStyle(f.properties.n); return f.geometry.coordinates.map(poly => `<path d="${poly.map(r => "M" + r.map(p => X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join("L") + "Z").join("")}" fill="${st.fillColor}" fill-opacity="${st.fillOpacity}" stroke="${st.color}" stroke-opacity="${st.opacity}" stroke-width="${st.weight}"><title>${esc(cap(f.properties.n))}</title></path>`).join(""); }).join("")) : ""}
-    ${metroOn ? Object.entries(METRO && METRO.tracce || {}).map(([ln, segs]) => segs.map(seg => `<polyline points="${seg.map(p => X(p[1]).toFixed(1) + "," + Y(p[0]).toFixed(1)).join(" ")}" fill="none" stroke="${lineColor(ln)}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>`).join("")).join("") : ""}
+    ${metroOn ? Object.entries(METRO && METRO.tracce || {}).map(([ln, segs]) => segs.map(seg => `<polyline points="${seg.map(p => X(p[1]).toFixed(1) + "," + Y(p[0]).toFixed(1)).join(" ")}" fill="none" stroke="${mapLineColor(ln)}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>`).join("")).join("") : ""}
     ${metroOn ? (METRO && METRO.stazioni || []).map(st => `<circle cx="${X(st.lon).toFixed(1)}" cy="${Y(st.lat).toFixed(1)}" r="${(st.l || []).length > 1 ? 2.8 : 2}" fill="#fff" stroke="${(st.l || []).length > 1 ? "#55524b" : lineColor((st.l || [])[0])}" stroke-width="1.2" opacity=".85"><title>${esc((st.l || []).join(" ") + " · " + st.n)}</title></circle>`).join("") : ""}
     ${pts.map(l => { const lv = level(l), x = X(l.lon).toFixed(1), y = Y(l.lat).toFixed(1);
       return `<circle data-l="1" data-uid="${esc(l.uid)}" cx="${x}" cy="${y}" r="${6.5 + lv * 1.5}" fill="${DOT_COLOR[lv]}" stroke="#fff" stroke-width="2.5" style="cursor:pointer;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))"><title>${esc(fmtE(l.p) + " · " + cap(l.q))}</title></circle>`; }).join("")}
