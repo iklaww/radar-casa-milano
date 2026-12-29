@@ -567,18 +567,26 @@ let map, layer, metroLayer, programmatic = false;
 const ZOOM_PREZZI = 14;            // sotto: tutti pallini colorati · da qui (scala di quartiere): tutti prezzi
 const DOT_COLOR = ["#5e5a52", "#965a0c", "#0e6b4a"];   // nella media · interessante · occasione
 let lastList = [], lastZoomed = null;
+/* Prestazioni: i pallini si disegnano tutti su un'unica tela (canvas), molto più leggera di migliaia di elementi
+   della pagina. I prezzi (elementi della pagina) si creano solo per gli annunci visibili, fino a MAX_PREZZI. */
+const MAX_PREZZI = 250;
+const DOT_R = [5.2, 6.6, 8];        // raggio dei pallini per livello (bordo bianco escluso)
+let dotsLayer, pinsLayer, dotRenderer, DOTS = new Map(), lastPts = [], pinTimer = null;
 function initMap() {
   if (!window.L) return;
   map = L.map("map", { zoomControl: true, scrollWheelZoom: false }).setView([45.4642, 9.19], 12);
   addBaseMap();
   map.createPane("nil").style.zIndex = 380;   // confini dei quartieri: sotto metro e annunci
-  layer = L.layerGroup().addTo(map);
+  // un'unica tela per quartieri, metro e pallini (in quest'ordine, dal basso): leggera e cliccabile a ogni livello
+  dotRenderer = L.canvas({ padding: 0.4, tolerance: 6 });
+  dotsLayer = L.layerGroup().addTo(map);
+  pinsLayer = L.layerGroup().addTo(map);
   map.on("click", () => map.scrollWheelZoom.enable());
   map.attributionControl.setPrefix(false);   // i crediti restano (obbligatori), ma piccoli e grigi: vedi CSS
   map.on("moveend", () => { if (!programmatic) $("#areaBtn").hidden = false; });
-  map.on("zoomend", () => {   // superata la soglia: ridisegna pallini ↔ prezzi
+  map.on("moveend", () => {   // da vicino i prezzi seguono la parte di mappa visibile
     const z = map.getZoom() >= ZOOM_PREZZI;
-    if (z !== lastZoomed) renderMap(lastList, false);
+    if (z || z !== lastZoomed) { clearTimeout(pinTimer); pinTimer = setTimeout(updatePins, 60); }
   });
 }
 /* Sfondo: OpenFreeMap "Liberty" (stile simile a Google Maps). Se non si carica entro 8 secondi,
@@ -611,16 +619,16 @@ function initMetro() {
   Object.entries(tracce).forEach(([ln, segs]) => {
     // linee discrete: sottili e semitrasparenti, per non competere con gli annunci
     const st = MAP_LINE[ln] || {};
-    L.polyline(segs, { pane: "metro", color: st.casing || "#fff", weight: 6, opacity: st.casingOpacity ?? .8, interactive: false }).addTo(metroLayer);   // bordo che stacca la linea dalla mappa
-    L.polyline(segs, { pane: "metro", color: mapLineColor(ln), weight: 3.5, opacity: st.opacity ?? .85, lineCap: "round", lineJoin: "round", interactive: false }).addTo(metroLayer);
+    L.polyline(segs, { renderer: dotRenderer, color: st.casing || "#fff", weight: 6, opacity: st.casingOpacity ?? .8, interactive: false }).addTo(metroLayer);   // bordo che stacca la linea dalla mappa
+    L.polyline(segs, { renderer: dotRenderer, color: mapLineColor(ln), weight: 3.5, opacity: st.opacity ?? .85, lineCap: "round", lineJoin: "round", interactive: false }).addTo(metroLayer);
   });
   // stazioni: punti bianchi piccoli sopra le linee (più grandi dove si cambia linea)
   const hasLines = Object.keys(tracce).length > 0;
   METRO.stazioni.forEach(st => {
     const lines = st.l || [], scambio = lines.length > 1;
     const m = L.circleMarker([st.lat, st.lon], hasLines
-      ? { pane: "metro", radius: scambio ? 4 : 3, color: scambio ? "#3d3a34" : mapLineColor(lines[0]), weight: scambio ? 1.8 : 1.5, opacity: 1, fillColor: "#fff", fillOpacity: .95 }
-      : { pane: "metro", radius: 5, color: lineColor(lines[0]), weight: 3, fillColor: "#fff", fillOpacity: 1 });
+      ? { renderer: dotRenderer, radius: scambio ? 4 : 3, color: scambio ? "#3d3a34" : mapLineColor(lines[0]), weight: scambio ? 1.8 : 1.5, opacity: 1, fillColor: "#fff", fillOpacity: .95 }
+      : { renderer: dotRenderer, radius: 5, color: lineColor(lines[0]), weight: 3, fillColor: "#fff", fillOpacity: 1 });
     m.bindTooltip(lines.map(ln => `<span class="metro-chip" style="background:${lineColor(ln)}">${esc(ln)}</span>`).join("") + esc(st.n));
     m.addTo(metroLayer);
   });
@@ -630,6 +638,7 @@ function setMetro(on) {
   store.set("radar-metro", on);
   if (!metroLayer || !map) return renderAll(false);   // mappa semplificata: si ridisegna
   on ? metroLayer.addTo(map) : map.removeLayer(metroLayer);
+  if (on) restack();
 }
 /* ── Confini dei quartieri (NIL del Comune), caricati solo quando si accende l'interruttore ── */
 let NIL = null, nilLayer = null;
@@ -679,6 +688,7 @@ async function setNil(on) {
   if (on && !nilLayer) {
     colorNil(NIL);
     nilLayer = L.geoJSON(NIL, {
+      renderer: dotRenderer,
       style: f => nilStyle(f.properties.n),
       onEachFeature: (f, lyr) => {
         lyr.bindTooltip(esc(cap(f.properties.n)), { sticky: true, direction: "top", opacity: .9 });
@@ -689,28 +699,60 @@ async function setNil(on) {
     });
   }
   on ? nilLayer.addTo(map) : nilLayer && map.removeLayer(nilLayer);
+  restack();
+}
+/* Sulla tela vale l'ordine di aggiunta: dopo aver acceso quartieri o metro si rimettono sopra metro e pallini */
+function restack() {
+  if (!map) return;
+  if (metroLayer && map.hasLayer(metroLayer)) { map.removeLayer(metroLayer); metroLayer.addTo(map); }
+  renderMap(lastList, false);
 }
 function moveMap(fn) { programmatic = true; fn(); setTimeout(() => { programmatic = false; }, 400); }
 function renderMap(list, refit) {
-  const pts = list.filter(l => l.lat && l.lon).sort((a, b) => level(a) - level(b));
+  const pts = list.filter(l => l.lat && l.lon).sort((a, b) => level(a) - level(b) || (a.s || 0) - (b.s || 0));
   if (!window.L) return renderFallbackMap(pts);
-  lastList = list;
-  const zoomed = lastZoomed = map.getZoom() >= ZOOM_PREZZI;
-  layer.clearLayers();
-  pts.forEach(l => {
-    const lv = level(l);
-    const m = zoomed
-      ? L.marker([l.lat, l.lon], { zIndexOffset: lv * 500, icon: L.divIcon({ className: "pinwrap", iconSize: [0, 0], html: `<span class="pin t${lv}">${kPrice(l.p)}</span>` }) })
-      : L.marker([l.lat, l.lon], { zIndexOffset: lv * 500, icon: L.divIcon({ className: "pinwrap", iconSize: [0, 0], html: `<span class="dot t${lv}"></span>` }) });
-    const extra = l.asta ? `base d'asta · ${sconto(l) == null ? "—" : Math.round(sconto(l)) + "% sotto la zona"}` : `punteggio ${l.s == null ? "—" : Math.round(l.s)}`;
-    m.bindTooltip(`<b>${fmtE(l.p)}</b> · ${fmtN(l.mq)} m²<br>${esc(cap(l.q))} · ${extra}`, { direction: "top", offset: [0, -10] });
-    m.on("click", () => openDetail(l.uid));
-    m.addTo(layer);
+  lastList = list; lastPts = pts;
+  dotsLayer.clearLayers(); DOTS = new Map();
+  pts.forEach(l => {   // i più interessanti per ultimi, così restano sopra
+    const lv = level(l), r = DOT_R[lv];
+    const shadow = L.circleMarker([l.lat, l.lon], { renderer: dotRenderer, radius: r + 2.6, stroke: false, fillColor: "#000", fillOpacity: .22, interactive: false });
+    const dot = L.circleMarker([l.lat, l.lon], { renderer: dotRenderer, radius: r, color: "#fff", weight: 2.5, opacity: 1, fillColor: DOT_COLOR[lv], fillOpacity: 1 });
+    dot.bindTooltip(markerTip(l), { direction: "top", offset: [0, -r] });
+    dot.on("click", () => openDetail(l.uid));
+    dotsLayer.addLayer(shadow).addLayer(dot);
+    DOTS.set(l.uid, [shadow, dot]);
   });
   if (refit) moveMap(() => {
     if (pts.length) map.fitBounds(L.latLngBounds(pts.map(l => [l.lat, l.lon])).pad(0.08), { maxZoom: 15 });
     else map.setView([45.4642, 9.19], 12);
     $("#areaBtn").hidden = true;
+  });
+  updatePins();
+}
+function markerTip(l) {
+  const extra = l.asta ? `base d'asta · ${sconto(l) == null ? "—" : Math.round(sconto(l)) + "% sotto la zona"}` : `punteggio ${l.s == null ? "—" : Math.round(l.s)}`;
+  return `<b>${fmtE(l.p)}</b> · ${fmtN(l.mq)} m²<br>${esc(cap(l.q))} · ${extra}`;
+}
+/* Da vicino (zoom ≥ ZOOM_PREZZI) i pallini visibili diventano prezzi; sotto quella soglia restano tutti pallini. */
+let pinned = [];
+function updatePins() {
+  if (!map) return;
+  const zoomed = lastZoomed = map.getZoom() >= ZOOM_PREZZI;
+  pinned.forEach(uid => (DOTS.get(uid) || []).forEach((c, i) => c.setStyle(i ? { opacity: 1, fillOpacity: 1 } : { fillOpacity: .22 })));
+  pinned = [];
+  pinsLayer.clearLayers();
+  if (!zoomed) return;
+  const b = map.getBounds().pad(0.15);
+  const show = lastPts.filter(l => b.contains([l.lat, l.lon]))
+    .sort((a, c) => level(c) - level(a) || (c.s || 0) - (a.s || 0)).slice(0, MAX_PREZZI);
+  show.forEach(l => {
+    const lv = level(l);
+    const m = L.marker([l.lat, l.lon], { zIndexOffset: lv * 500, icon: L.divIcon({ className: "pinwrap", iconSize: [0, 0], html: `<span class="pin t${lv}">${kPrice(l.p)}</span>` }) });
+    m.bindTooltip(markerTip(l), { direction: "top", offset: [0, -10] });
+    m.on("click", () => openDetail(l.uid));
+    pinsLayer.addLayer(m);
+    (DOTS.get(l.uid) || []).forEach(c => c.setStyle({ opacity: 0, fillOpacity: 0 }));   // il pallino sotto il prezzo sparisce
+    pinned.push(l.uid);
   });
 }
 function renderFallbackMap(pts) {
