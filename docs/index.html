@@ -562,6 +562,53 @@ function renderSummary(list) {
   $("#chartsBtn").onclick = () => { store.set("radar-charts", !open); renderSummary(list); };
 }
 
+/* ── Pannello di prova per capire cosa rallenta la mappa: si apre con ?debug in fondo all'indirizzo ── */
+function debugPanel() {
+  if (!map) return;
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:3000;background:rgba(22,24,29,.92);color:#fff;border-radius:14px;padding:10px 12px;font:12px/1.35 Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:8px";
+  box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><b>Prova fluidità</b><span id="dbgFps" style="font:700 13px monospace">–</span></div>
+    <div id="dbgBtns" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+    <div id="dbgInfo" style="opacity:.75"></div>`;
+  document.body.appendChild(box);
+  const opts = { sfondo: baseKind, prezzi: true, pallini: true, metro: !!(metroLayer && map.hasLayer(metroLayer)), quartieri: !!(nilLayer && map.hasLayer(nilLayer)) };
+  let gl = baseKind === "vettoriale" ? baseLayer : null, raster = null;
+  const setBase = kind => {
+    if (baseLayer) map.removeLayer(baseLayer);
+    baseLayer = null;
+    if (kind === "vettoriale" && gl) baseLayer = gl.addTo(map);
+    if (kind === "immagini") baseLayer = (raster = raster || L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 })).addTo(map);
+    opts.sfondo = kind;
+  };
+  const toggles = {
+    sfondo: () => setBase({ vettoriale: "immagini", immagini: "nessuno", nessuno: gl ? "vettoriale" : "immagini" }[opts.sfondo] || "immagini"),
+    prezzi: () => { opts.prezzi = !opts.prezzi; opts.prezzi ? pinsLayer.addTo(map) : map.removeLayer(pinsLayer); },
+    pallini: () => { opts.pallini = !opts.pallini; opts.pallini ? dotsLayer.addTo(map) : map.removeLayer(dotsLayer); },
+    metro: () => { opts.metro = !opts.metro; if (metroLayer) opts.metro ? metroLayer.addTo(map) : map.removeLayer(metroLayer); },
+    quartieri: () => { opts.quartieri = !opts.quartieri; if (nilLayer) opts.quartieri ? nilLayer.addTo(map) : map.removeLayer(nilLayer); },
+  };
+  const draw = () => {
+    $("#dbgBtns").innerHTML = Object.keys(toggles).map(k => {
+      const v = opts[k], on = v === true || (typeof v === "string" && v !== "nessuno");
+      return `<button data-k="${k}" style="border:0;border-radius:99px;padding:6px 10px;font:600 12px Inter,sans-serif;background:${on ? "#fff" : "#4a4d55"};color:${on ? "#16181d" : "#cfd1d6"}">${k}${typeof v === "string" ? ": " + v : v ? " ✓" : " ✕"}</button>`;
+    }).join("");
+    $("#dbgBtns").querySelectorAll("button").forEach(b => b.onclick = () => { toggles[b.dataset.k](); draw(); });
+    $("#dbgInfo").textContent = `zoom ${map.getZoom()} · prezzi in vista ${PINS.size} · pallini ${DOTS.size} · schermo ${window.devicePixelRatio}x · ${navigator.userAgent.match(/(iPhone|iPad|Android[^;]*|Windows|Mac OS X)/)?.[0] || ""}`;
+  };
+  draw();
+  map.on("moveend zoomend", draw);
+  // fotogrammi al secondo mentre sposti la mappa: 55–60 = fluido, sotto 30 = lag
+  let frames = 0, worst = 0, last = performance.now(), moving = false, t0 = 0;
+  map.on("movestart", () => { moving = true; frames = 0; worst = 0; t0 = last = performance.now(); });
+  map.on("moveend", () => {
+    moving = false;
+    const secs = (performance.now() - t0) / 1000;
+    if (secs > 0.2) $("#dbgFps").textContent = `${Math.round(frames / secs)} fps · scatto max ${Math.round(worst)} ms`;
+  });
+  const loop = t => { if (moving) { frames++; worst = Math.max(worst, t - last); } last = t; requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
+
 /* ── Mappa ── */
 let map, layer, metroLayer, programmatic = false;
 const ZOOM_PREZZI = 14;            // sotto: tutti pallini colorati · da qui (scala di quartiere): tutti prezzi
@@ -592,26 +639,29 @@ function initMap() {
 }
 /* Sfondo: OpenFreeMap "Liberty" (stile simile a Google Maps). Se non si carica entro 8 secondi,
    o il browser non supporta le mappe vettoriali, torna alla mappa classica di OpenStreetMap. */
+let baseLayer = null, baseKind = "";
 function addBaseMap() {
+  const add = (lyr, kind) => { baseLayer = lyr.addTo(map); baseKind = kind; };
   const raster = () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
   });
-  if (!L.maplibreGL || !window.maplibregl || (maplibregl.supported && !maplibregl.supported())) { raster().addTo(map); return; }
+  if (!L.maplibreGL || !window.maplibregl || (maplibregl.supported && !maplibregl.supported())) { add(raster(), "immagini"); return; }
   let gl, loaded = false;
   try {
     gl = L.maplibreGL({
       style: "https://tiles.openfreemap.org/styles/liberty",
       pixelRatio: Math.min(window.devicePixelRatio || 1, 2),   // sui telefoni con schermo 3x disegna a 2x: più fluido, differenza invisibile
       attribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
-    }).addTo(map);
+    });
+    add(gl, "vettoriale");
     const glMap = gl.getMaplibreMap();
     glMap.once("load", () => {
       loaded = true;
       // gli edifici in 3D (visibili da vicino) sono la parte più pesante da disegnare e qui non servono: restano quelli piatti
       (glMap.getStyle().layers || []).filter(ly => ly.type === "fill-extrusion").forEach(ly => glMap.setLayoutProperty(ly.id, "visibility", "none"));
     });
-  } catch (e) { if (gl) map.removeLayer(gl); raster().addTo(map); return; }
-  setTimeout(() => { if (!loaded) { map.removeLayer(gl); raster().addTo(map); } }, 8000);
+  } catch (e) { if (gl) map.removeLayer(gl); add(raster(), "immagini"); return; }
+  setTimeout(() => { if (!loaded && baseLayer === gl) { map.removeLayer(gl); add(raster(), "immagini"); } }, 8000);
 }
 const lineColor = ln => (METRO && METRO.linee && METRO.linee[ln]) || "#555";
 /* Sulla mappa il giallo ufficiale della M3 si confonde con le strade: lì si usa un giallo più scuro con un bordo bruno */
@@ -1113,6 +1163,7 @@ async function main() {
   $("#f-src").innerHTML += DATA.fonti.map(s => `<option>${esc(s)}</option>`).join("");
   restoreFilters();
   initMap(); initMetro();
+  if (/[?&]debug\b/.test(location.search)) setTimeout(debugPanel, 500);
   if (store.get("radar-nil", false)) setNil(true);
   const h = decodeURIComponent(location.hash.slice(1));
   let view = h.startsWith("aste") ? "aste" : "annunci";
