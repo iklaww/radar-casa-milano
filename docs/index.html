@@ -118,6 +118,8 @@ main{padding:16px 24px 40px;min-width:0;display:flex;flex-direction:column;gap:1
 .leaflet-container .leaflet-control-attribution a{color:#8a867d;text-decoration:none}
 .legend label{font-weight:600;color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:6px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin-right:4px}
+.pinlayer{position:absolute;left:0;top:0}
+.pinlayer .pin{position:absolute}
 .pin{display:inline-block;transform:translate(-50%,-50%);border-radius:99px;padding:5px 9px;font:700 12px/1.1 Inter,sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.2);color:#fff;cursor:pointer}
 .pin.t2{background:var(--accent)} .pin.t1{background:var(--mid)}
 .pin.t0{background:#fff;color:var(--ink);border:1px solid #bdb8ad;font-weight:600}
@@ -593,7 +595,7 @@ function debugPanel() {
       return `<button data-k="${k}" style="border:0;border-radius:99px;padding:6px 10px;font:600 12px Inter,sans-serif;background:${on ? "#fff" : "#4a4d55"};color:${on ? "#16181d" : "#cfd1d6"}">${k}${typeof v === "string" ? ": " + v : v ? " ✓" : " ✕"}</button>`;
     }).join("");
     $("#dbgBtns").querySelectorAll("button").forEach(b => b.onclick = () => { toggles[b.dataset.k](); draw(); });
-    $("#dbgInfo").textContent = `zoom ${map.getZoom()} · prezzi in vista ${PINS.size} · pallini ${DOTS.size} · schermo ${window.devicePixelRatio}x · ${navigator.userAgent.match(/(iPhone|iPad|Android[^;]*|Windows|Mac OS X)/)?.[0] || ""}`;
+    $("#dbgInfo").textContent = `zoom ${map.getZoom()} · prezzi in vista ${pinCount} · pallini ${DOTS.size} · schermo ${window.devicePixelRatio}x · ${navigator.userAgent.match(/(iPhone|iPad|Android[^;]*|Windows|Mac OS X)/)?.[0] || ""}`;
   };
   draw();
   map.on("moveend zoomend", draw);
@@ -617,7 +619,7 @@ let lastList = [], lastZoomed = null;
 /* Prestazioni: i pallini si disegnano tutti su un'unica tela (canvas), molto più leggera di migliaia di elementi
    della pagina. I prezzi (elementi della pagina) si creano solo per gli annunci visibili, fino a MAX_PREZZI. */
 const TOUCH = matchMedia("(pointer: coarse)").matches;   // telefono o tablet
-const MAX_PREZZI = TOUCH ? 120 : 250;
+const MAX_PREZZI = TOUCH ? 150 : 250;
 const DOT_R = [5.2, 6.6, 8];        // raggio dei pallini per livello (bordo bianco escluso)
 let dotsLayer, pinsLayer, dotRenderer, DOTS = new Map(), lastPts = [], pinTimer = null;
 function initMap() {
@@ -628,7 +630,7 @@ function initMap() {
   // un'unica tela per quartieri, metro e pallini (in quest'ordine, dal basso): leggera e cliccabile a ogni livello
   dotRenderer = L.canvas({ padding: 0.4, tolerance: 6 });
   dotsLayer = L.layerGroup().addTo(map);
-  pinsLayer = L.layerGroup().addTo(map);
+  pinsLayer = new PinLayer().addTo(map);
   map.on("click", () => map.scrollWheelZoom.enable());
   map.attributionControl.setPrefix(false);   // i crediti restano (obbligatori), ma piccoli e grigi: vedi CSS
   map.on("moveend", () => { if (!programmatic) $("#areaBtn").hidden = false; });
@@ -770,7 +772,7 @@ function renderMap(list, refit) {
   if (!window.L) return renderFallbackMap(pts);
   lastList = list; lastPts = pts;
   dotsLayer.clearLayers(); DOTS = new Map();
-  pinsLayer.clearLayers(); PINS = new Map();   // filtri cambiati: i prezzi si rifanno da capo
+
   pts.forEach(l => {   // i più interessanti per ultimi, così restano sopra
     const lv = level(l), r = DOT_R[lv];
     const shadow = L.circleMarker([l.lat, l.lon], { renderer: dotRenderer, radius: r + 2.6, stroke: false, fillColor: "#000", fillOpacity: .22, interactive: false });
@@ -792,30 +794,42 @@ function markerTip(l) {
   return `<b>${fmtE(l.p)}</b> · ${fmtN(l.mq)} m²<br>${esc(cap(l.q))} · ${extra}`;
 }
 /* Da vicino (zoom ≥ ZOOM_PREZZI) gli annunci visibili mostrano il prezzo; sotto quella soglia restano tutti pallini.
-   Spostando la mappa si tolgono solo i prezzi usciti dalla vista e si aggiungono quelli nuovi: niente ricostruzioni. */
-let PINS = new Map();   // uid → marker del prezzo
+   I prezzi stanno tutti in un unico contenitore che si sposta con la mappa: un marker di Leaflet per prezzo
+   diventerebbe un livello grafico separato per ognuno, ed è questo che sui telefoni fa scattare lo scorrimento. */
+const PinLayer = window.L && L.Layer ? L.Layer.extend({
+  onAdd(m) {
+    this._el = L.DomUtil.create("div", "pinlayer leaflet-zoom-hide", m.getPane("markerPane"));
+    this._el.addEventListener("click", e => {
+      const p = e.target.closest("[data-uid]");
+      if (p && !(m.dragging && m.dragging.moved())) { L.DomEvent.stopPropagation(e); openDetail(p.dataset.uid); }   // non se stavi trascinando
+    });
+    m.on("zoomend viewreset", this._draw, this);
+    this._draw();
+  },
+  onRemove(m) { this._el.remove(); m.off("zoomend viewreset", this._draw, this); },
+  setPins(list) { this._list = list; if (this._map) this._draw(); },
+  _draw() {
+    const m = this._map;
+    this._el.innerHTML = (this._list || []).map(l => {
+      const p = m.latLngToLayerPoint([l.lat, l.lon]), lv = level(l);
+      const tip = TOUCH ? "" : ` title="${esc(`${fmtE(l.p)} · ${fmtN(l.mq)} m² · ${cap(l.q)}`)}"`;
+      return `<span class="pin t${lv}" data-uid="${esc(l.uid)}"${tip} style="left:${Math.round(p.x)}px;top:${Math.round(p.y)}px">${kPrice(l.p)}</span>`;
+    }).join("");
+  },
+}) : null;
+let pinCount = 0;
 function updatePins() {
   if (!map) return;
   const zoomed = lastZoomed = map.getZoom() >= ZOOM_PREZZI;
-  let want = new Set();
+  let show = [];
   if (zoomed) {
     const b = map.getBounds().pad(0.1);
-    lastPts.filter(l => b.contains([l.lat, l.lon]))
+    show = lastPts.filter(l => b.contains([l.lat, l.lon]))
       .sort((a, c) => level(c) - level(a) || (c.s || 0) - (a.s || 0)).slice(0, MAX_PREZZI)
-      .forEach(l => want.add(l.uid));
+      .reverse();   // i migliori per ultimi: restano sopra
   }
-  PINS.forEach((m, uid) => { if (!want.has(uid)) { pinsLayer.removeLayer(m); PINS.delete(uid); } });
-  want.forEach(uid => {
-    if (PINS.has(uid)) return;
-    const l = BY_UID[uid], lv = level(l);
-    // il prezzo copre il pallino che sta sotto: non serve nasconderlo (eviterebbe di ridisegnare la tela)
-    const m = L.marker([l.lat, l.lon], { zIndexOffset: lv * 500, keyboard: false,
-      icon: L.divIcon({ className: "pinwrap", iconSize: [0, 0], html: `<span class="pin t${lv}">${kPrice(l.p)}</span>` }) });
-    if (!TOUCH) m.bindTooltip(markerTip(l), { direction: "top", offset: [0, -10] });
-    m.on("click", () => openDetail(l.uid));
-    pinsLayer.addLayer(m);
-    PINS.set(uid, m);
-  });
+  pinCount = show.length;
+  pinsLayer.setPins(show);   // il prezzo copre il pallino che sta sotto: non serve nasconderlo
 }
 function renderFallbackMap(pts) {
   const w = 900, h = 540, b = [9.04, 45.39, 9.28, 45.54];
