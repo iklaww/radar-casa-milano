@@ -569,7 +569,8 @@ const DOT_COLOR = ["#5e5a52", "#965a0c", "#0e6b4a"];   // nella media · interes
 let lastList = [], lastZoomed = null;
 /* Prestazioni: i pallini si disegnano tutti su un'unica tela (canvas), molto più leggera di migliaia di elementi
    della pagina. I prezzi (elementi della pagina) si creano solo per gli annunci visibili, fino a MAX_PREZZI. */
-const MAX_PREZZI = 250;
+const TOUCH = matchMedia("(pointer: coarse)").matches;   // telefono o tablet
+const MAX_PREZZI = TOUCH ? 120 : 250;
 const DOT_R = [5.2, 6.6, 8];        // raggio dei pallini per livello (bordo bianco escluso)
 let dotsLayer, pinsLayer, dotRenderer, DOTS = new Map(), lastPts = [], pinTimer = null;
 function initMap() {
@@ -600,9 +601,15 @@ function addBaseMap() {
   try {
     gl = L.maplibreGL({
       style: "https://tiles.openfreemap.org/styles/liberty",
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 2),   // sui telefoni con schermo 3x disegna a 2x: più fluido, differenza invisibile
       attribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
     }).addTo(map);
-    gl.getMaplibreMap().once("load", () => { loaded = true; });
+    const glMap = gl.getMaplibreMap();
+    glMap.once("load", () => {
+      loaded = true;
+      // gli edifici in 3D (visibili da vicino) sono la parte più pesante da disegnare e qui non servono: restano quelli piatti
+      (glMap.getStyle().layers || []).filter(ly => ly.type === "fill-extrusion").forEach(ly => glMap.setLayoutProperty(ly.id, "visibility", "none"));
+    });
   } catch (e) { if (gl) map.removeLayer(gl); raster().addTo(map); return; }
   setTimeout(() => { if (!loaded) { map.removeLayer(gl); raster().addTo(map); } }, 8000);
 }
@@ -713,11 +720,12 @@ function renderMap(list, refit) {
   if (!window.L) return renderFallbackMap(pts);
   lastList = list; lastPts = pts;
   dotsLayer.clearLayers(); DOTS = new Map();
+  pinsLayer.clearLayers(); PINS = new Map();   // filtri cambiati: i prezzi si rifanno da capo
   pts.forEach(l => {   // i più interessanti per ultimi, così restano sopra
     const lv = level(l), r = DOT_R[lv];
     const shadow = L.circleMarker([l.lat, l.lon], { renderer: dotRenderer, radius: r + 2.6, stroke: false, fillColor: "#000", fillOpacity: .22, interactive: false });
     const dot = L.circleMarker([l.lat, l.lon], { renderer: dotRenderer, radius: r, color: "#fff", weight: 2.5, opacity: 1, fillColor: DOT_COLOR[lv], fillOpacity: 1 });
-    dot.bindTooltip(markerTip(l), { direction: "top", offset: [0, -r] });
+    if (!TOUCH) dot.bindTooltip(markerTip(l), { direction: "top", offset: [0, -r] });   // su telefono si tocca e si apre il dettaglio
     dot.on("click", () => openDetail(l.uid));
     dotsLayer.addLayer(shadow).addLayer(dot);
     DOTS.set(l.uid, [shadow, dot]);
@@ -733,26 +741,30 @@ function markerTip(l) {
   const extra = l.asta ? `base d'asta · ${sconto(l) == null ? "—" : Math.round(sconto(l)) + "% sotto la zona"}` : `punteggio ${l.s == null ? "—" : Math.round(l.s)}`;
   return `<b>${fmtE(l.p)}</b> · ${fmtN(l.mq)} m²<br>${esc(cap(l.q))} · ${extra}`;
 }
-/* Da vicino (zoom ≥ ZOOM_PREZZI) i pallini visibili diventano prezzi; sotto quella soglia restano tutti pallini. */
-let pinned = [];
+/* Da vicino (zoom ≥ ZOOM_PREZZI) gli annunci visibili mostrano il prezzo; sotto quella soglia restano tutti pallini.
+   Spostando la mappa si tolgono solo i prezzi usciti dalla vista e si aggiungono quelli nuovi: niente ricostruzioni. */
+let PINS = new Map();   // uid → marker del prezzo
 function updatePins() {
   if (!map) return;
   const zoomed = lastZoomed = map.getZoom() >= ZOOM_PREZZI;
-  pinned.forEach(uid => (DOTS.get(uid) || []).forEach((c, i) => c.setStyle(i ? { opacity: 1, fillOpacity: 1 } : { fillOpacity: .22 })));
-  pinned = [];
-  pinsLayer.clearLayers();
-  if (!zoomed) return;
-  const b = map.getBounds().pad(0.15);
-  const show = lastPts.filter(l => b.contains([l.lat, l.lon]))
-    .sort((a, c) => level(c) - level(a) || (c.s || 0) - (a.s || 0)).slice(0, MAX_PREZZI);
-  show.forEach(l => {
-    const lv = level(l);
-    const m = L.marker([l.lat, l.lon], { zIndexOffset: lv * 500, icon: L.divIcon({ className: "pinwrap", iconSize: [0, 0], html: `<span class="pin t${lv}">${kPrice(l.p)}</span>` }) });
-    m.bindTooltip(markerTip(l), { direction: "top", offset: [0, -10] });
+  let want = new Set();
+  if (zoomed) {
+    const b = map.getBounds().pad(0.1);
+    lastPts.filter(l => b.contains([l.lat, l.lon]))
+      .sort((a, c) => level(c) - level(a) || (c.s || 0) - (a.s || 0)).slice(0, MAX_PREZZI)
+      .forEach(l => want.add(l.uid));
+  }
+  PINS.forEach((m, uid) => { if (!want.has(uid)) { pinsLayer.removeLayer(m); PINS.delete(uid); } });
+  want.forEach(uid => {
+    if (PINS.has(uid)) return;
+    const l = BY_UID[uid], lv = level(l);
+    // il prezzo copre il pallino che sta sotto: non serve nasconderlo (eviterebbe di ridisegnare la tela)
+    const m = L.marker([l.lat, l.lon], { zIndexOffset: lv * 500, keyboard: false,
+      icon: L.divIcon({ className: "pinwrap", iconSize: [0, 0], html: `<span class="pin t${lv}">${kPrice(l.p)}</span>` }) });
+    if (!TOUCH) m.bindTooltip(markerTip(l), { direction: "top", offset: [0, -10] });
     m.on("click", () => openDetail(l.uid));
     pinsLayer.addLayer(m);
-    (DOTS.get(l.uid) || []).forEach(c => c.setStyle({ opacity: 0, fillOpacity: 0 }));   // il pallino sotto il prezzo sparisce
-    pinned.push(l.uid);
+    PINS.set(uid, m);
   });
 }
 function renderFallbackMap(pts) {
