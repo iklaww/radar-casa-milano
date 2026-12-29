@@ -119,7 +119,7 @@ main{padding:16px 24px 40px;min-width:0;display:flex;flex-direction:column;gap:1
 .legend label{font-weight:600;color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:6px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin-right:4px}
 .pinlayer{position:absolute;left:0;top:0}
-.pinlayer .pin{position:absolute}
+.pinlayer .pin,.pinlayer .dot{position:absolute}
 .pin{display:inline-block;transform:translate(-50%,-50%);border-radius:99px;padding:5px 9px;font:700 12px/1.1 Inter,sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.2);color:#fff;cursor:pointer}
 .pin.t2{background:var(--accent)} .pin.t1{background:var(--mid)}
 .pin.t0{background:#fff;color:var(--ink);border:1px solid #bdb8ad;font-weight:600}
@@ -585,7 +585,7 @@ function debugPanel() {
   const toggles = {
     sfondo: () => setBase({ vettoriale: "immagini", immagini: "nessuno", nessuno: gl ? "vettoriale" : "immagini" }[opts.sfondo] || "immagini"),
     prezzi: () => { opts.prezzi = !opts.prezzi; opts.prezzi ? pinsLayer.addTo(map) : map.removeLayer(pinsLayer); },
-    pallini: () => { opts.pallini = !opts.pallini; opts.pallini ? dotsLayer.addTo(map) : map.removeLayer(dotsLayer); },
+    pallini: () => { opts.pallini = !opts.pallini; dotsOff = !opts.pallini; opts.pallini && !lastZoomed ? dotsLayer.addTo(map) : map.removeLayer(dotsLayer); },
     metro: () => { opts.metro = !opts.metro; if (metroLayer) opts.metro ? metroLayer.addTo(map) : map.removeLayer(metroLayer); },
     quartieri: () => { opts.quartieri = !opts.quartieri; if (nilLayer) opts.quartieri ? nilLayer.addTo(map) : map.removeLayer(nilLayer); },
   };
@@ -807,29 +807,36 @@ const PinLayer = window.L && L.Layer ? L.Layer.extend({
     this._draw();
   },
   onRemove(m) { this._el.remove(); m.off("zoomend viewreset", this._draw, this); },
-  setPins(list) { this._list = list; if (this._map) this._draw(); },
+  setPins(list, dots) { this._list = list; this._dots = dots || []; if (this._map) this._draw(); },
   _draw() {
     const m = this._map;
-    this._el.innerHTML = (this._list || []).map(l => {
+    const dots = (this._dots || []).map(l => {   // annunci in vista oltre il limite dei prezzi: pallini normali
+      const p = m.latLngToLayerPoint([l.lat, l.lon]);
+      return `<span class="dot t${level(l)}" data-uid="${esc(l.uid)}" style="left:${Math.round(p.x)}px;top:${Math.round(p.y)}px"></span>`;
+    }).join("");
+    this._el.innerHTML = dots + (this._list || []).map(l => {
       const p = m.latLngToLayerPoint([l.lat, l.lon]), lv = level(l);
       const tip = TOUCH ? "" : ` title="${esc(`${fmtE(l.p)} · ${fmtN(l.mq)} m² · ${cap(l.q)}`)}"`;
       return `<span class="pin t${lv}" data-uid="${esc(l.uid)}"${tip} style="left:${Math.round(p.x)}px;top:${Math.round(p.y)}px">${kPrice(l.p)}</span>`;
     }).join("");
   },
 }) : null;
-let pinCount = 0;
+let pinCount = 0, dotsOff = false;   // dotsOff: pallini spenti dal pannello di prova
 function updatePins() {
   if (!map) return;
   const zoomed = lastZoomed = map.getZoom() >= ZOOM_PREZZI;
-  let show = [];
+  let show = [], rest = [];
   if (zoomed) {
-    const b = map.getBounds().pad(0.1);
-    show = lastPts.filter(l => b.contains([l.lat, l.lon]))
-      .sort((a, c) => level(c) - level(a) || (c.s || 0) - (a.s || 0)).slice(0, MAX_PREZZI)
-      .reverse();   // i migliori per ultimi: restano sopra
-  }
+    // da vicino la tela dei pallini si toglie: tutto (prezzi e pallini oltre il limite) sta nel contenitore dei prezzi
+    if (map.hasLayer(dotsLayer)) map.removeLayer(dotsLayer);
+    const b = map.getBounds().pad(0.3);
+    const inView = lastPts.filter(l => b.contains([l.lat, l.lon]))
+      .sort((a, c) => level(c) - level(a) || (c.s || 0) - (a.s || 0));
+    show = inView.slice(0, MAX_PREZZI).reverse();   // i migliori per ultimi: restano sopra
+    rest = inView.slice(MAX_PREZZI, MAX_PREZZI + 600).reverse();
+  } else if (!map.hasLayer(dotsLayer) && !dotsOff) dotsLayer.addTo(map);
   pinCount = show.length;
-  pinsLayer.setPins(show);   // il prezzo copre il pallino che sta sotto: non serve nasconderlo
+  pinsLayer.setPins(show, rest);
 }
 function renderFallbackMap(pts) {
   const w = 900, h = 540, b = [9.04, 45.39, 9.28, 45.54];
